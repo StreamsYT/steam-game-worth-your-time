@@ -109,7 +109,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
       - name: Zeitplan aktiv halten   # GitHub schaltet ihn sonst nach 60 ruhigen Tagen ab
-        if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule' || inputs.test
         run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/nacht.yml/enable"
         env:
           GH_TOKEN: ${{ github.token }}
