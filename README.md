@@ -20,7 +20,7 @@ Wer eine Rezension schreibt, spielt oft länger als andere Käufer. Die Werte li
 ## Lokal ansehen
 
     python3 abruf.py 1
-    cp -r daten/spiele-*.json daten/cover daten/tag seite/
+    cp -r daten/spiele-*.json daten/cover daten/tag daten/neu.json seite/
     python3 -m http.server -d seite
 
 Kein Angebot von Valve oder Steam.

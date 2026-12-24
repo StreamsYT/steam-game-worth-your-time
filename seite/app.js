@@ -20,7 +20,7 @@ const PREISE = [['', 'Alle Preise'], ['0', 'Kostenlos'], ['500', 'Bis 5 €'], [
 const SEITE = 25;
 const SCHNELL = ['Einzelspieler', 'Mehrspieler', 'Koop', 'Action', 'Abenteuer', 'Rollenspiel', 'Strategie', 'Simulation', 'Roguelike', 'Shooter', 'Survival', 'Horror', 'Rätsel', 'Open World'];
 
-let alle = [], kategorien = [], typisch = [], jetzt = null, fertig = false, zeigen = SEITE, markiert = -1, preis = '', gruppen = [], tags = [];
+let alle = [], kategorien = [], typisch = [], jetzt = null, fertig = false, zeigen = SEITE, markiert = -1, preis = '', gruppen = [], tags = [], vorne = 0;
 const raus = new Set(); // ausgeschlossene Kategorien
 const gewaehlt = new Set(); // ausgewählte Kategorien, ein Spiel muss zu allen passen
 
@@ -50,8 +50,8 @@ const stufen = s => el('span', { className: 'stufen', ariaHidden: 'true' }, ...U
 const namen = {};
 const covernamen = n => namen[n] ??= fetch(`cover/${n}.json`).then(r => r.ok ? r.json() : {}).catch(() => ({}));
 
-function cover(g, sofort) {
-  const a = el('a', { className: 'cover', href: shop(g), ariaLabel: g.name + ' auf Steam ansehen', style: '--ton:' + TOENE[Math.floor(g.id / 10) % 8] }, el('span', { ariaHidden: 'true' }, g.name));
+function cover(g, sofort, ohneLink) {
+  const a = el(ohneLink ? 'span' : 'a', { className: 'cover', ...!ohneLink && { href: shop(g), ariaLabel: g.name + ' auf Steam ansehen' }, style: '--ton:' + TOENE[Math.floor(g.id / 10) % 8] }, el('span', { ariaHidden: 'true' }, g.name));
   const b = el('img', { alt: '', loading: sofort ? 'eager' : 'lazy', decoding: 'async', referrerPolicy: 'no-referrer', width: 460, height: 215 });
   const quelle = name => BILDER + Number(g.id) + '/' + (/^[\w./-]+$/.test(name || '') ? name : 'header.jpg');
   b.onerror = async () => {
@@ -129,6 +129,31 @@ function regal() {
     el('span', {}, el('span', { className: 'v' }, el('b', {}, num(proEuro(g))), 'Std. pro Euro'), el('span', { className: 'p' }, el('s', {}, eur(g.normalpreis)), el('b', {}, eur(g.preis))))))));
 }
 
+// Neu und lohnenswert: ein Spiel je Kategorie, ausgewählt beim nächtlichen Datenabruf
+async function ladeNeu() {
+  try {
+    const r = await fetch('neu.json', { cache: 'no-cache' });
+    if (!r.ok) return;
+    const j = await r.json();
+    const karten = j.spiele.map((z, i) => ({ g: Object.fromEntries(j.felder.map((f, k) => [f, z[k]])), t: tags.find(t => t.name === j.kategorien[i]), seit: j.erschienen[i].split('-').reverse().join('.') })).filter(k => k.t);
+    $('neu').hidden = $('neulink').hidden = !karten.length;
+    $('neuliste').replaceChildren(...karten.map(({ g, t, seit }) => el('button', { type: 'button', onclick: () => zeigeKategorie(t, g.id) },
+      el('strong', {}, t.name), cover(g, false, true),
+      el('span', { className: 'titel' }, el('b', {}, g.name), el('small', {}, 'Seit ' + seit + ', ' + g.positiv + ' % positiv')),
+      el('span', { className: 'werte' }, el('span', { className: 'v' }, el('b', {}, num(proEuro(g, g.normalpreis))), 'Std. pro Euro'),
+        el('span', { className: 'p' }, rabatt(g) ? el('s', {}, eur(g.normalpreis)) : '', el('b', {}, eur(g.preis)))),
+      el('span', { className: 'weiter' }, `Alle in ${t.name}`))));
+  } catch { /* ohne diese Datei bleibt der Block ausgeblendet */ }
+}
+function zeigeKategorie(t, id) {
+  setzeZurueck();
+  vorne = id; // das angeklickte Spiel steht in der Liste oben
+  $('sort').value = 'n';
+  $('viele').value = '100'; // neue Spiele haben oft noch keine 1.000 Rezensionen
+  schalte(t);
+  $('spiele').scrollIntoView();
+}
+
 function liste() {
   const min = +$('min').value, viele = +$('viele').value, s = $('sort').value, gratis = preis === '0';
   const erw = erweitert(), ersetzt = i => erw.grenzen.some(x => x.id === i);
@@ -137,7 +162,7 @@ function liste() {
   const auswahl = [...gewaehlt], laedt = [...auswahl, ...raus].some(t => !t.passt), imFilter = laedt ? [] : auswahl.length ? alle.filter(g => auswahl.every(t => t.passt(g))) : alle;
   const a = imFilter.filter(g => ($('viele').disabled || g.rezensionen >= viele) && ($('min').disabled || !min || g.rezensionen && g.positiv >= min)
     && (ersetzt('preis') || preis === '' || (gratis ? !g.preis : g.preis && g.preis <= +preis)) && (!$('nurrabatt').checked || rabatt(g)) && (g.minuten || $('ohne').checked || erw.urteile.has('Zu wenig Daten') || erw.urteile.has('Spielzeit folgt')) && erw.passt(g));
-  const wert = { v: g => gratis ? g.minuten : proEuro(g), o: g => gratis ? g.minuten : proEuro(g, g.normalpreis), d: rabatt, c: g => g.rezensionen, t: g => g.minuten, p: g => -g.preis, pt: g => g.preis, b: g => g.rezensionen ? g.positiv : -1, j: g => g.jahr || 0, tk: g => g.minuten ? -g.minuten : -Infinity }[s];
+  const wert = { v: g => gratis ? g.minuten : proEuro(g), o: g => gratis ? g.minuten : proEuro(g, g.normalpreis), d: rabatt, c: g => g.rezensionen, t: g => g.minuten, p: g => -g.preis, pt: g => g.preis, b: g => g.rezensionen ? g.positiv : -1, j: g => g.jahr || 0, n: g => g.id === vorne ? Infinity : (g.jahr || 0) * 1e6 + proEuro(g, g.normalpreis), tk: g => g.minuten ? -g.minuten : -Infinity }[s];
   a.sort((x, y) => (wert(y) > wert(x)) - (wert(y) < wert(x)) || y.rezensionen - x.rezensionen);
   $('typisch').textContent = '';
   const zeiten = auswahl.length ? imFilter.filter(g => g.minuten).map(g => g.minuten).sort((x, y) => x - y) : [];
@@ -252,7 +277,9 @@ $('rausfeld').onchange = async () => {
   await ladeKategorie(t, raus);
 };
 const VORGABE = Object.fromEntries(['min', 'viele', 'sort'].map(i => [i, $(i).value]));
-$('zurueck').onclick = () => {
+$('zurueck').onclick = () => { setzeZurueck(); neu(); };
+function setzeZurueck() {
+  vorne = 0;
   for (const f of $('erweitert').querySelectorAll('input')) f.value = '';
   for (const b of $('urteile').children) b.ariaPressed = 'false';
   raus.clear();
@@ -263,8 +290,7 @@ $('zurueck').onclick = () => {
   [...$('preise').lastElementChild.children].forEach((b, i) => { b.ariaPressed = String(!i); });
   zeigeRaus();
   zeigeKategorien();
-  neu();
-};
+}
 
 async function ladeKategorien() {
   try {
@@ -332,7 +358,7 @@ async function lade(datei) {
     $('name').textContent = 'Die Spieldaten konnten nicht geladen werden.';
     return;
   }
-  ladeKategorien();
+  ladeKategorien().then(ladeNeu);
   $('feld-jahr').hidden = !alle[0].jahr;
   waehle(alle.find(g => g.id === 1091500) || alle[0]);
   regal();

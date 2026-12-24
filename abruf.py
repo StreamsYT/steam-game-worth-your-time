@@ -10,6 +10,7 @@ Aufruf: python3 abruf.py [Minuten für Spielzeiten]
 import hashlib
 import itertools
 import json
+import math
 import os
 import pathlib
 import shutil
@@ -44,6 +45,21 @@ KATEGORIEN = {
     "Open World": [1695], "Roguelike": [1716, 3959], "Rätsel": [1664], "Plattformer": [1625],
     "Horror": [1667], "Sport": [701], "Rennspiel": [699], "MMO": [128, 1754], "Visual Novel": [3799], "Gelegenheitsspiel": [597],
 }
+# Block "Neu und lohnenswert": je Steam-Kategorie ein Spiel. Dahinter die Hauptkategorie, die
+# bei dem Spiel weit vorn stehen muss (None: die Steam-Kategorie allein genügt).
+NEU_KATEGORIEN = {
+    "Action": "Action", "Abenteuer": "Abenteuer", "Rollenspiel": "Rollenspiel", "Strategie": "Strategie",
+    "Simulation": "Simulation", "Shooter": "Shooter", "Management": "Aufbau & Management",
+    "Survival": "Survival", "Open World": "Open World", "Roguelike": "Roguelike", "Rätsel": "Rätsel",
+    "Plattformer": "Plattformer", "Horror": "Horror", "Sport": "Sport", "Rennspiel": "Rennspiel",
+    "Visual Novel": "Visual Novel", "Gelegenheitsspiel": "Gelegenheitsspiel", "Koop": None,
+}
+NEU_TAGE = (90, 180, 365)  # erst die frischesten, notfalls ältere
+NEU_MIN_REZENSIONEN = 300
+NEU_MIN_STICHPROBE = 80    # Spielzeiten nach Abzug der Ausreißer
+NEU_MIN_POSITIV = 85
+NEU_MAX_KOSTEN = 0.5       # Euro je Stunde zum Normalpreis, also mindestens "Sehr gut"
+NEU_OHNE = ["Idler", "Desktop-Begleiter", "Clicker"]  # laufen nebenher, ihre Stunden sagen wenig aus
 MIN_TAG_ANTEIL = 0.3     # Tags mit weniger als 30 % der Stimmen des drittstärksten Tags zählen nicht
 MIN_TAG_ANTEIL_FILTER = 0.1  # dasselbe für den Filter mit allen Steam-Kategorien
 MIN_SPIELE_JE_TAG = 5    # seltenere Tags erscheinen nicht im Filter
@@ -270,6 +286,42 @@ def faellig(messung, rezensionen, erschienen, heute):
     return tage / abstand
 
 
+def neu_dabei(g, erste_fassung):
+    """Kommt das Spiel für den Block "Neu und lohnenswert" in Frage (abgesehen von der Spielzeit)?"""
+    return (time.time() - erste_fassung < NEU_TAGE[-1] * 86400 and g[2] > 0
+            and g[3] >= NEU_MIN_POSITIV and g[4] >= NEU_MIN_REZENSIONEN)
+
+
+def neu_und_lohnend(spiele, zeiten, erschienen, filter_):
+    """Je Kategorie ein neues, gut bewertetes Spiel mit viel Spielzeit fürs Geld: [(Kategorie, id)]."""
+    mitglieder = {name: set(ids) for name, _, ids in filter_}
+    nebenher = set().union(*(mitglieder.get(n, set()) for n in NEU_OHNE))
+    gut = {}
+    for a, g in spiele.items():
+        minuten, stichprobe = zeiten.get(a, [0, 0])[:2]
+        if (a not in nebenher and neu_dabei(g, erschienen[a][1]) and stichprobe >= NEU_MIN_STICHPROBE
+                and g[2] / 100 / (minuten / 60) <= NEU_MAX_KOSTEN):
+            # Stunden pro Euro zum Normalpreis, gedämpft, dazu zählen gute und viele Bewertungen
+            gut[a] = math.log(1 + minuten / 60 / (g[2] / 100)) * (g[3] / 100) ** 4 * math.log10(g[4]) ** 2
+    haupt = list(KATEGORIEN)
+    auswahl = {}
+    for name, hauptkategorie in NEU_KATEGORIEN.items():
+        passend = [a for a in mitglieder.get(name, set()) & gut.keys()
+                   if hauptkategorie is None or haupt.index(hauptkategorie) in spiele[a][5][:3]]
+        for tage in NEU_TAGE:
+            frisch = [a for a in passend if time.time() - erschienen[a][1] < tage * 86400]
+            if len(frisch) >= 3 or tage == NEU_TAGE[-1]:
+                auswahl[name] = sorted(frisch, key=lambda a: -gut[a])
+                break
+    # Kategorien mit wenig Auswahl zuerst, damit kein Spiel doppelt vorkommt
+    ergebnis = {}
+    for name in sorted(auswahl, key=lambda n: len(auswahl[n])):
+        frei = [a for a in auswahl[name] if a not in ergebnis.values()]
+        if frei:
+            ergebnis[name] = frei[0]
+    return [(name, ergebnis[name]) for name in NEU_KATEGORIEN if name in ergebnis]
+
+
 def speichern(spiele, zeiten, erschienen, filter_, stand):
     """Schreibt die Zustandsdatei und alle Dateien für die Webseite."""
     def kurz(x):
@@ -297,6 +349,11 @@ def speichern(spiele, zeiten, erschienen, filter_, stand):
     alle.sort(key=lambda z: -z[5])
     datei("spiele-1.json", felder + ["cover"], alle[:ERSTER_TEIL])
     datei("spiele-2.json", felder, [z[:-1] for z in alle[ERSTER_TEIL:]])
+    zeile = {z[0]: z for z in alle}
+    neu = neu_und_lohnend(spiele, zeiten, erschienen, filter_)
+    (DATEN / "neu.json").write_text(kurz({
+        "felder": felder + ["cover"], "kategorien": [n for n, _ in neu], "spiele": [zeile[a] for _, a in neu],
+        "erschienen": [date.fromtimestamp(erschienen[a][1]).isoformat() for _, a in neu]}), encoding="utf-8")
     # Titelbilder der übrigen Spiele aufgeteilt nach id % 100, sonst wird spiele-2.json doppelt so groß
     (DATEN / "cover").mkdir(exist_ok=True)
     teile = [{} for _ in range(COVER_TEILE)]
@@ -327,6 +384,7 @@ def main():
     spiele, erschienen, filter_ = katalog()
     messbar = [a for a, g in spiele.items() if g[4] >= MIN_REZENSIONEN]
     fehlend = sorted((a for a in messbar if a not in zeiten), key=lambda a: -spiele[a][4])
+    fehlend.sort(key=lambda a: not neu_dabei(spiele[a], erschienen[a][1]))  # neue lohnende Spiele zuerst
     rang = {a: faellig(zeiten[a], spiele[a][4], erschienen[a][0], heute) for a in messbar if a in zeiten}
     veraltet = sorted((a for a in rang if rang[a] >= 1), key=lambda a: -rang[a])
     dran = fehlend + veraltet
@@ -334,6 +392,7 @@ def main():
     for grenze, abstand in ABSTAENDE:
         n = sum((heute - date.fromtimestamp(erschienen[a][0])).days <= grenze for a in messbar)
         print(f"  bis {grenze} Tage alt: {n} Spiele, Abstand {abstand} Tage")
+    print(sum(neu_dabei(spiele[a], erschienen[a][1]) for a in messbar), "davon neu und gut bewertet")
     print(f"{len(messbar)} Spiele mit genug Rezensionen, {len(fehlend)} ohne Spielzeit, {len(veraltet)} veraltet", flush=True)
 
     def erneuern(a):

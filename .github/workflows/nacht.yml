@@ -26,11 +26,11 @@ jobs:
   aktualisieren:
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    strategy:   # erst nur die Preise online bringen, danach die Spielzeiten (dauert länger)
+    strategy:   # erst Preise und neue Spiele online bringen, danach die übrigen Spielzeiten
       max-parallel: 1
       fail-fast: false
       matrix:
-        minuten: ${{ fromJSON(github.event_name == 'push' && '[0]' || '[0, 110]') }}
+        minuten: ${{ fromJSON(github.event_name == 'push' && '[0]' || '[15, 110]') }}
     environment:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
@@ -67,6 +67,7 @@ jobs:
         run: git pull -q origin main
       - run: |
           cp -r daten/spiele-*.json daten/cover seite/
+          if [ -f daten/neu.json ]; then cp daten/neu.json seite/; fi
           if [ -d daten/tag ]; then cp -r daten/tag seite/; fi
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

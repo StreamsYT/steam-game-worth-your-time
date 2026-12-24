@@ -13,7 +13,7 @@
 <body>
 <header><div class="innen">
 <a class="logo" href="./">Stunden pro Euro</a>
-<nav aria-label="Seite"><a href="#angebote">Angebote</a><a href="#spiele">Alle Spiele</a><a href="#urteil">So wird gerechnet</a></nav>
+<nav aria-label="Seite"><a href="#neu" id="neulink" hidden>Neu</a><a href="#angebote">Angebote</a><a href="#spiele">Alle Spiele</a><a href="#urteil">So wird gerechnet</a></nav>
 </div></header>
 <main>
 <section id="start"><div class="innen">
@@ -35,6 +35,12 @@
 </article>
 </div></section>
 
+<section id="neu" class="band" hidden><div class="innen">
+<h2 class="gross">Neu und lohnenswert</h2>
+<p class="leise">Je Kategorie ein frisches Spiel mit starken Bewertungen und viel Spielzeit fürs Geld, gerechnet zum Normalpreis. Ein Klick zeigt alle Spiele der Kategorie.</p>
+<div id="neuliste"></div>
+</div></section>
+
 <section id="angebote" class="band"><div class="innen">
 <h2 class="gross">Gerade reduziert</h2>
 <p class="leise">Angebote mit der meisten Spielzeit pro Euro, mindestens 80 % positiven Bewertungen und 1.000 Rezensionen.</p>
@@ -49,7 +55,7 @@
 <div class="gruppe" id="preise" role="group" aria-label="Preis"><span>Preis</span><div></div></div>
 <label>Bewertung<select id="min"><option value="0">Alle</option><option value="70">Ab 70 % positiv</option><option value="80" selected>Ab 80 % positiv</option><option value="90">Ab 90 % positiv</option></select></label>
 <label>Rezensionen<select id="viele"><option value="0">Alle</option><option value="100">Ab 100</option><option value="1000" selected>Ab 1.000</option><option value="10000">Ab 10.000</option></select></label>
-<label>Sortieren nach<select id="sort"><option value="v">Stunden pro Euro</option><option value="o">Stunden pro Euro ohne Rabatt</option><option value="d">Höchster Rabatt</option><option value="c">Beliebtheit</option><option value="t">Spielzeit</option><option value="tk">Spielzeit, kürzeste zuerst</option><option value="b">Bewertung</option><option value="p">Preis, günstigste zuerst</option><option value="pt">Preis, teuerste zuerst</option><option value="j">Neueste zuerst</option></select></label>
+<label>Sortieren nach<select id="sort"><option value="v">Stunden pro Euro</option><option value="o">Stunden pro Euro ohne Rabatt</option><option value="d">Höchster Rabatt</option><option value="c">Beliebtheit</option><option value="t">Spielzeit</option><option value="tk">Spielzeit, kürzeste zuerst</option><option value="b">Bewertung</option><option value="p">Preis, günstigste zuerst</option><option value="pt">Preis, teuerste zuerst</option><option value="j">Neueste zuerst</option><option value="n">Neu und lohnenswert</option></select></label>
 </div>
 <div class="haken"><label><input type="checkbox" id="nurrabatt">Nur reduzierte</label><label><input type="checkbox" id="ohne">Auch Spiele ohne Spielzeit</label></div>
 <details id="erweitert"><summary>Erweiterte Suche<span id="aktiv"></span></summary>
