@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: "23 2 * * *"   # 3:23 Uhr im Winter, 4:23 Uhr im Sommer
   workflow_dispatch:        # von Hand starten: Actions > Run workflow
+    inputs:
+      test:
+        description: Kurzer Testlauf (alle Schritte, nur 3 Minuten Spielzeiten)
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ["seite/**", ".github/workflows/nacht.yml"]
@@ -19,7 +24,7 @@ permissions:
 
 concurrency:
   # Änderungen an der Seite warten nicht auf einen laufenden Datenabruf
-  group: ${{ github.event_name == 'push' && 'seite' || 'daten' }}
+  group: ${{ github.event_name == 'push' && 'seite' || inputs.test && 'test' || 'daten' }}
   cancel-in-progress: false
 
 jobs:
@@ -30,7 +35,7 @@ jobs:
       max-parallel: 1
       fail-fast: false
       matrix:
-        minuten: ${{ fromJSON(github.event_name == 'push' && '[0]' || '[15, 110]') }}
+        minuten: ${{ fromJSON(github.event_name == 'push' && '[0]' || inputs.test && '[1, 2]' || '[15, 110]') }}
     environment:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url || steps.pages2.outputs.page_url }}
