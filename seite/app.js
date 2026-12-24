@@ -27,6 +27,8 @@ const gewaehlt = new Set(); // ausgewählte Kategorien, ein Spiel muss zu allen 
 // g: id, name, preis, normalpreis, positiv, rezensionen, minuten, stichprobe, jahr, kategorien, cover
 const proEuro = (g, p = g.preis) => g.minuten && p ? g.minuten / 60 / (p / 100) : 0;
 const rabatt = g => g.normalpreis > g.preis ? Math.min(g.preis ? 99 : 100, Math.round(100 * (1 - g.preis / g.normalpreis))) : 0;
+// Bei Rabatt steht der Preis ohne Rabatt überall in Klammern dahinter
+const klammer = g => rabatt(g) ? el('span', { className: 'normal', title: 'Preis ohne Rabatt' }, ` (${eur(g.normalpreis)})`) : '';
 const minus = g => '−' + rabatt(g) + ' %';
 const stufe = (g, p = g.preis) => Math.min(4, GRENZEN.findIndex(x => 1 / proEuro(g, p) <= x) + (g.positiv < 40 ? 2 : g.positiv < 70 ? 1 : 0));
 const folgt = g => g.stichprobe < 0 && g.rezensionen >= 30;
@@ -93,8 +95,8 @@ function schild() {
   $('arten').textContent = (g.kategorien || []).slice(0, 3).map(i => kategorien[i] + (typisch[i] ? ` (typisch ${std(typisch[i])})` : '')).join(', ');
   $('vor').textContent = !g.minuten ? 'Noch kein Urteil' : p ? '1 € bringt dir' : 'Kostet nichts, bringt dir';
   $('zahl').textContent = !g.minuten ? '?' : p ? num(v) : nf(g.minuten / 60, g.minuten < 600 ? 1 : 0);
-  $('statt').textContent = mein != null ? 'Steam: ' + eur(g.preis) : r ? 'statt ' + eur(g.normalpreis) : '';
-  $('preis').textContent = eur(p);
+  $('statt').replaceChildren(...mein != null ? ['Steam: ' + eur(g.preis), klammer(g)] : []);
+  $('preis').replaceChildren(eur(p), mein == null ? klammer(g) : '');
   $('balken').hidden = !zwei;
   $('balken').replaceChildren(...!zwei ? [] : [[mein != null ? 'Dein Preis' : 'Mit Rabatt', v], [mein != null ? 'Steam-Preis' : 'Ohne Rabatt', vr]].map(([l, x]) =>
     el('div', {}, el('span', {}, l), el('i', { style: `--w:${x / Math.max(v, vr) * 100}%` }), el('b', {}, num(x) + ' Std.'))));
@@ -126,7 +128,7 @@ function regal() {
   $('angebote').hidden = !a.length;
   $('regal').replaceChildren(...a.map(g => el('article', {}, cover(g), el('button', { onclick: () => waehle(g, true) },
     el('span', {}, el('span', {}, g.name), el('span', { className: 'marke' }, minus(g))),
-    el('span', {}, el('span', { className: 'v' }, el('b', {}, num(proEuro(g))), 'Std. pro Euro'), el('span', { className: 'p' }, el('s', {}, eur(g.normalpreis)), el('b', {}, eur(g.preis))))))));
+    el('span', {}, el('span', { className: 'v' }, el('b', {}, num(proEuro(g))), 'Std. pro Euro'), el('span', { className: 'p' }, el('b', {}, eur(g.preis)), klammer(g)))))));
 }
 
 // Neu und lohnenswert: ein Spiel je Kategorie, ausgewählt beim nächtlichen Datenabruf
@@ -141,7 +143,7 @@ async function ladeNeu() {
       el('strong', {}, t.name), cover(g, false, true),
       el('span', { className: 'titel' }, el('b', {}, g.name), el('small', {}, 'Seit ' + seit + ', ' + g.positiv + ' % positiv')),
       el('span', { className: 'werte' }, el('span', { className: 'v' }, el('b', {}, num(proEuro(g, g.normalpreis))), 'Std. pro Euro'),
-        el('span', { className: 'p' }, rabatt(g) ? el('s', {}, eur(g.normalpreis)) : '', el('b', {}, eur(g.preis)))),
+        el('span', { className: 'p' }, el('b', {}, eur(g.preis)), klammer(g))),
       el('span', { className: 'weiter' }, `Alle in ${t.name}`))));
   } catch { /* ohne diese Datei bleibt der Block ausgeblendet */ }
 }
@@ -173,7 +175,7 @@ function liste() {
     const v = proEuro(g), r = rabatt(g);
     return el('tr', {},
       el('th', { scope: 'row' }, el('span', { className: 'spiel' }, cover(g), el('button', { onclick: () => waehle(g, true) }, g.name, g.jahr ? el('small', {}, String(g.jahr)) : ''))),
-      td('Preis', el('b', {}, eur(g.preis)), r ? el('small', {}, el('s', {}, eur(g.normalpreis)), ' ', el('b', {}, minus(g))) : ''),
+      td('Preis', el('b', {}, eur(g.preis)), klammer(g), r ? el('small', {}, el('b', {}, minus(g))) : ''),
       td('Spielzeit', g.minuten ? std(g.minuten) : '–'),
       td('Positiv', g.rezensionen ? g.positiv + ' %' : '–'),
       td('Std. pro Euro', el('span', { className: 'std' }, v ? num(v) : '–'), r && g.minuten ? el('small', {}, num(proEuro(g, g.normalpreis)) + ' ohne Rabatt') : ''),
@@ -317,7 +319,7 @@ function suche() {
   if (!q) return $('treffer').replaceChildren();
   const m = alle.filter(g => (g.q ??= norm(g.name)).includes(q))
     .sort((a, b) => (b.q === q) - (a.q === q) || b.q.startsWith(q) - a.q.startsWith(q) || b.rezensionen - a.rezensionen).slice(0, 7);
-  $('treffer').replaceChildren(...m.map(g => el('li', {}, el('button', { type: 'button', onclick: () => waehle(g) }, el('span', {}, g.name), el('span', {}, eur(g.preis))))));
+  $('treffer').replaceChildren(...m.map(g => el('li', {}, el('button', { type: 'button', onclick: () => waehle(g) }, el('span', {}, g.name), el('span', {}, eur(g.preis), klammer(g))))));
   if (!m.length) $('treffer').append(el('li', {}, el('p', {}, fertig ? 'Dieses Spiel gibt es im deutschen Steam-Shop gerade nicht.' : 'Die übrigen Spiele laden noch.')));
 }
 $('q').oninput = suche;

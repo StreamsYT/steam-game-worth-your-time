@@ -72,6 +72,8 @@ dl{display:flex;flex-wrap:wrap;gap:14px 32px}dt{color:var(--leise);font-size:15p
 #neuliste .werte{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;width:100%;font-size:15px}#neuliste .v b{display:block;color:var(--gelb);font:900 48px/.85 var(--gross);margin-bottom:4px}#neuliste .p{text-align:right}#neuliste .p b{display:block;font:800 26px/1 var(--gross)}
 #neuliste .weiter{font-size:15px;font-weight:600;text-decoration:underline;text-underline-offset:3px}#neuliste button:hover .weiter{color:var(--gelb)}
 
+.normal{color:var(--leise);font-weight:400;white-space:nowrap}#preis .normal{font-size:.6em;font-weight:700}#treffer button>span+span{flex:none}td>b,.p b{white-space:nowrap}
+
 /* Angebote */
 #angebote{background:var(--tief)}#angebote h2{margin-bottom:6px}
 #regal{margin-top:28px;border-top:14px solid var(--gelb);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:28px 16px}
@@ -128,6 +130,7 @@ header nav{display:none}.preis{text-align:left}
 #kategorien #schnell{flex-wrap:nowrap;overflow-x:auto;margin-right:-16px;padding-right:16px;scrollbar-width:none}#schnell button{flex:none}
 thead{display:none}tbody tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 14px;padding:18px 0;border-bottom:1px solid var(--linie)}tbody tr:hover>*{background:none}
 tbody th,tbody td,tbody td:last-child{border:0;padding:0;text-align:left;grid-column:span 2}tbody th{grid-column:1/-1}tbody td:nth-child(5),tbody td:nth-child(6){grid-column:span 3}
+td .normal{display:block}
 td::before{content:attr(data-l);display:block;font-size:15px;color:var(--leise)}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
