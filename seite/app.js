@@ -27,11 +27,14 @@ const gewaehlt = new Set(); // ausgewählte Kategorien, ein Spiel muss zu allen 
 // g: id, name, preis, normalpreis, positiv, rezensionen, minuten, stichprobe, jahr, kategorien, cover
 const proEuro = (g, p = g.preis) => g.minuten && p ? g.minuten / 60 / (p / 100) : 0;
 const rabatt = g => g.normalpreis > g.preis ? Math.min(g.preis ? 99 : 100, Math.round(100 * (1 - g.preis / g.normalpreis))) : 0;
-// Bei Rabatt steht der Preis ohne Rabatt überall in Klammern dahinter
+// Bei Rabatt stehen Preis und Stunden pro Euro ohne Rabatt überall in Klammern dahinter
 const klammer = g => rabatt(g) ? el('span', { className: 'normal', title: 'Preis ohne Rabatt' }, ` (${eur(g.normalpreis)})`) : '';
 const minus = g => '−' + rabatt(g) + ' %';
+const klammerWert = g => rabatt(g) && g.minuten ? el('span', { className: 'normal neben-wert ' + farbe(g, g.normalpreis), title: 'Stunden pro Euro ohne Rabatt' }, ` (${num(proEuro(g, g.normalpreis))})`) : '';
 const stufe = (g, p = g.preis) => Math.min(4, GRENZEN.findIndex(x => 1 / proEuro(g, p) <= x) + (g.positiv < 40 ? 2 : g.positiv < 70 ? 1 : 0));
 const folgt = g => g.stichprobe < 0 && g.rezensionen >= 30;
+// Farbe je Urteil von Grün (f0) bis Rot (f4), ohne Urteil grau
+const farbe = (g, p = g.preis) => proEuro(g, p) ? 'f' + stufe(g, p) : g.minuten ? '' : 'ohne-urteil';
 const urteil = (g, p = g.preis) => !g.minuten ? folgt(g) ? 'Spielzeit folgt' : 'Zu wenig Daten' : p ? URTEILE[stufe(g, p)] : 'Kostenlos';
 // Von-bis-Felder der erweiterten Suche: Kürzel, Name, Einheit, Wert (null = keine Angabe, passt dann nie), Gruppe
 const FELDER = [
@@ -46,7 +49,7 @@ const FELDER = [
   ['jahr', 'Erscheinungsjahr', '', g => g.jahr || null, 'wertung'],
 ];
 const shop = g => 'https://store.steampowered.com/app/' + Number(g.id) + '/';
-const stufen = s => el('span', { className: 'stufen', ariaHidden: 'true' }, ...URTEILE.map((_, i) => el('i', { className: i < 5 - s ? 'an' : '' })));
+const stufen = s => el('span', { className: 'stufen f' + s, ariaHidden: 'true' }, ...URTEILE.map((_, i) => el('i', { className: i < 5 - s ? 'an' : '' })));
 
 // Bildnamen der selteneren Spiele liegen in 100 kleinen Dateien und werden nur bei Bedarf geladen
 const namen = {};
@@ -98,14 +101,17 @@ function schild() {
   $('statt').replaceChildren(...mein != null ? ['Steam: ' + eur(g.preis), klammer(g)] : []);
   $('preis').replaceChildren(eur(p), mein == null ? klammer(g) : '');
   $('balken').hidden = !zwei;
-  $('balken').replaceChildren(...!zwei ? [] : [[mein != null ? 'Dein Preis' : 'Mit Rabatt', v], [mein != null ? 'Steam-Preis' : 'Ohne Rabatt', vr]].map(([l, x]) =>
-    el('div', {}, el('span', {}, l), el('i', { style: `--w:${x / Math.max(v, vr) * 100}%` }), el('b', {}, num(x) + ' Std.'))));
+  $('balken').replaceChildren(...!zwei ? [] : [[mein != null ? 'Dein Preis' : 'Mit Rabatt', v, p], [mein != null ? 'Steam-Preis' : 'Ohne Rabatt', vr, ref]].map(([l, x, q]) =>
+    el('div', {}, el('span', {}, l), el('i', { className: farbe(g, q), style: `--w:${x / Math.max(v, vr) * 100}%` }), el('b', {}, num(x) + ' Std.'))));
   $('spruch').textContent = urteil(g, p);
+  $('spruch').className = $('zahlzeile').className = farbe(g, p);
   $('stufen').replaceChildren(...v ? [stufen(stufe(g, p))] : []);
+  $('zahlnormal').replaceChildren(r ? klammerWert(g) : '');
+  const euro = k => k < .005 ? 'weniger als 1 Cent' : k < .995 ? 'etwa ' + nf(k * 100) + ' Cent' : 'etwa ' + nf(k, 2) + ' €';
   const kosten = v ? 1 / v : 0, normal = r && vr ? URTEILE[stufe(g, ref)] : '';
   $('grund').textContent = !g.minuten ? folgt(g) ? 'Die Spielzeit für dieses Spiel wird noch geladen.' : 'Es gibt noch zu wenige Rezensionen für eine verlässliche Spielzeit.'
     : (!p ? 'Hier riskierst du nur deine Zeit. Käufe im Spiel sind nicht eingerechnet.'
-      : kosten < .005 ? 'Eine Stunde kostet dich weniger als 1 Cent.' : `Eine Stunde kostet dich etwa ${kosten < .995 ? nf(kosten * 100) + ' Cent' : nf(kosten, 2) + ' €'}.`)
+      : `Eine Stunde kostet dich ${euro(kosten)}${r && vr ? ` (ohne Rabatt ${euro(1 / vr)})` : ''}.`)
     + (normal && normal !== urteil(g, p) ? ` Zum Normalpreis wäre das Urteil „${normal.toLowerCase()}“.` : '')
     + (p && g.positiv < 70 ? ' Schwache Bewertungen drücken das Urteil.' : '');
   $('zeit').textContent = g.minuten ? std(g.minuten) : 'unbekannt';
@@ -128,7 +134,7 @@ function regal() {
   $('angebote').hidden = !a.length;
   $('regal').replaceChildren(...a.map(g => el('article', {}, cover(g), el('button', { onclick: () => waehle(g, true) },
     el('span', {}, el('span', {}, g.name), el('span', { className: 'marke' }, minus(g))),
-    el('span', {}, el('span', { className: 'v' }, el('b', {}, num(proEuro(g))), 'Std. pro Euro'), el('span', { className: 'p' }, el('b', {}, eur(g.preis)), klammer(g)))))));
+    el('span', {}, el('span', { className: 'v' }, el('b', { className: farbe(g) }, num(proEuro(g))), klammerWert(g), el('span', { className: 'einheit' }, 'Std. pro Euro')), el('span', { className: 'p' }, el('b', {}, eur(g.preis)), klammer(g)))))));
 }
 
 // Neu und lohnenswert: ein Spiel je Kategorie, ausgewählt beim nächtlichen Datenabruf
@@ -142,7 +148,7 @@ async function ladeNeu() {
     $('neuliste').replaceChildren(...karten.map(({ g, t, seit }) => el('button', { type: 'button', onclick: () => zeigeKategorie(t, g.id) },
       el('strong', {}, t.name), cover(g, false, true),
       el('span', { className: 'titel' }, el('b', {}, g.name), el('small', {}, 'Seit ' + seit + ', ' + g.positiv + ' % positiv')),
-      el('span', { className: 'werte' }, el('span', { className: 'v' }, el('b', {}, num(proEuro(g, g.normalpreis))), 'Std. pro Euro'),
+      el('span', { className: 'werte' }, el('span', { className: 'v' }, el('b', { className: farbe(g) }, num(proEuro(g))), klammerWert(g), el('span', { className: 'einheit' }, 'Std. pro Euro')),
         el('span', { className: 'p' }, el('b', {}, eur(g.preis)), klammer(g))),
       el('span', { className: 'weiter' }, `Alle in ${t.name}`))));
   } catch { /* ohne diese Datei bleibt der Block ausgeblendet */ }
@@ -178,8 +184,8 @@ function liste() {
       td('Preis', el('b', {}, eur(g.preis)), klammer(g), r ? el('small', {}, el('b', {}, minus(g))) : ''),
       td('Spielzeit', g.minuten ? std(g.minuten) : '–'),
       td('Positiv', g.rezensionen ? g.positiv + ' %' : '–'),
-      td('Std. pro Euro', el('span', { className: 'std' }, v ? num(v) : '–'), r && g.minuten ? el('small', {}, num(proEuro(g, g.normalpreis)) + ' ohne Rabatt') : ''),
-      td('Urteil', el('b', {}, urteil(g)), v ? stufen(stufe(g)) : ''));
+      td('Std. pro Euro', el('span', { className: 'std ' + farbe(g) }, v ? num(v) : '–'), klammerWert(g)),
+      td('Urteil', el('b', { className: farbe(g) }, urteil(g)), v ? stufen(stufe(g)) : ''));
   }));
   $('mehr').hidden = a.length <= zeigen;
 }

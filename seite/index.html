@@ -26,7 +26,7 @@
 </div>
 <article id="schild" aria-live="polite">
 <div class="oben" id="oben"><div><h2 id="name">Daten werden geladen</h2><span class="marke xl" id="rabatt" hidden></span><p class="leise" id="arten"></p></div></div>
-<div class="wert"><div><p id="vor"></p><p class="zahl"><b id="zahl">–</b><span>Stunden</span></p></div>
+<div class="wert"><div><p id="vor"></p><p id="zahlzeile"><b id="zahl">–</b><span>Stunden<span id="zahlnormal"></span></span></p></div>
 <div class="preis"><p class="leise" id="statt"></p><p id="preis"></p></div></div>
 <div id="balken"></div>
 <div class="spruch"><div><p id="spruch"></p><span id="stufen"></span></div><p id="grund"></p></div>
@@ -37,13 +37,13 @@
 
 <section id="neu" class="band" hidden><div class="innen">
 <h2 class="gross">Neu und lohnenswert</h2>
-<p class="leise">Je Kategorie ein frisches Spiel mit starken Bewertungen und viel Spielzeit fürs Geld, gerechnet zum Normalpreis. Ein Klick zeigt alle Spiele der Kategorie.</p>
+<p class="leise">Je Kategorie ein frisches Spiel mit starken Bewertungen und viel Spielzeit fürs Geld, auch zum Normalpreis. In Klammern stehen die Werte ohne Rabatt. Ein Klick zeigt alle Spiele der Kategorie.</p>
 <div id="neuliste"></div>
 </div></section>
 
 <section id="angebote" class="band"><div class="innen">
 <h2 class="gross">Gerade reduziert</h2>
-<p class="leise">Angebote mit der meisten Spielzeit pro Euro, mindestens 80 % positiven Bewertungen und 1.000 Rezensionen.</p>
+<p class="leise">Angebote mit der meisten Spielzeit pro Euro, mindestens 80 % positiven Bewertungen und 1.000 Rezensionen. In Klammern stehen die Werte ohne Rabatt.</p>
 <div id="regal"></div>
 </div></section>
 
@@ -61,7 +61,7 @@
 <div class="neben">
 <div class="ergebnis">
 <p id="typisch" aria-live="polite"></p>
-<p class="leise" id="anzahl"></p>
+<p class="leise"><span id="anzahl"></span><span>In Klammern: ohne Rabatt</span></p>
 <table><thead><tr><th scope="col">Spiel</th><th scope="col">Preis</th><th scope="col">Spielzeit</th><th scope="col">Positiv</th><th scope="col">Std. pro Euro</th><th scope="col">Urteil</th></tr></thead><tbody id="zeilen"></tbody></table>
 <button id="mehr" hidden>Mehr anzeigen</button>
 </div>
@@ -81,8 +81,8 @@
 
 <section id="urteil" class="band"><div class="innen">
 <h2 class="gross">Das Urteil hängt am Preis pro Stunde</h2>
-<p>Sind weniger als 70 % der Bewertungen positiv, rutscht das Urteil eine Stufe ab, unter 40 % zwei Stufen.</p>
-<div id="skala"><div><b>bis 0,25 €</b>Hervorragend</div><div><b>bis 0,50 €</b>Sehr gut</div><div><b>bis 1 €</b>Gut</div><div><b>bis 2 €</b>Mäßig</div><div><b>über 2 €</b>Teuer</div></div>
+<p>Sind weniger als 70 % der Bewertungen positiv, rutscht das Urteil eine Stufe ab, unter 40 % zwei Stufen. Grün ist viel Spielzeit fürs Geld, Rot wenig.</p>
+<div id="skala"><div class="f0"><b>bis 0,25 €</b>Hervorragend</div><div class="f1"><b>bis 0,50 €</b>Sehr gut</div><div class="f2"><b>bis 1 €</b>Gut</div><div class="f3"><b>bis 2 €</b>Mäßig</div><div class="f4"><b>über 2 €</b>Teuer</div></div>
 <div class="spalten">
 <div><h3>Woher die Spielzeit kommt</h3><p>Sie ist der Median aus bis zu 300 Steam-Rezensionen je Spiel, ohne Ausreißer. Wer eine Rezension schreibt, spielt oft länger als andere Käufer, die Werte liegen also eher zu hoch.</p></div>
 <div><h3>Wann ein Urteil fehlt</h3><p>Unter 30 Rezensionen ist die Spielzeit nicht verlässlich. Solche Spiele findest du über die Suche, aber ohne Urteil. Steht dort „Spielzeit folgt“, wird sie noch geladen.</p></div>
