@@ -1,124 +1,74 @@
 <!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8">
+<html lang="de">
+<head>
+<meta charset="utf-8">
 <title>Stunden pro Euro</title>
-<meta name="claude:search" content="German-language Steam game value checker. Search a game to see its typical playtime, share of positive reviews and price in euros, with a verdict on how many hours of play each euro buys. Shows the value both with the current discount and at the regular price. Includes a ranked, filterable list and a field for your own price. Olive green look inspired by the early Steam client, with a large euro coin.">
+<meta name="description" content="Wie viele Stunden Spielzeit bekommst du bei einem Steam-Spiel für einen Euro? Mit Preis, Rabatt, Bewertung und Urteil für alle Spiele im deutschen Steam-Shop.">
+<meta name="robots" content="noindex"><!-- entfernen, sobald Suchmaschinen die Seite finden sollen -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:dark;--bg:#3e4637;--deep:#2c3228;--up:#4c5844;--line:#6d7a62;--ink:#f1f3ea;--soft:#c6cdb9;--hi:#e3cf57}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,Tahoma,Verdana,sans-serif;overflow-x:clip}
-.band{padding:clamp(24px,4vw,52px) max(5vw,16px)}.band>*{max-width:1160px;margin-inline:auto}
-h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 8px;font-weight:700}
-h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 16px}
-p{margin:0 0 12px;max-width:66ch}.soft{color:var(--soft)}a{color:var(--hi)}
-input,select,button{font:inherit;color:var(--ink);background:var(--deep);border:1px solid var(--line);border-radius:3px;min-height:44px;padding:8px 12px;width:100%}
-button{cursor:pointer;background:var(--up);width:auto}button:hover{border-color:var(--hi)}
-:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
-label{font-size:14px;color:var(--soft);display:block}label>*{margin-top:4px}
-#box{position:relative;margin-top:20px;max-width:620px;margin-inline:0}
-#hits{position:absolute;z-index:5;left:0;right:0;top:100%;margin:4px 0 0;padding:0;list-style:none;background:var(--deep);border:1px solid var(--line)}
-#hits:empty{display:none}#hits button{width:100%;border:0;background:none;text-align:left}#hits button:hover,#hits .on button{background:var(--up)}
-#game{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(20px,5vw,64px);align-items:center;margin-top:28px}
-#coin{width:100%;max-width:420px;display:block;margin:auto}
-#name{font-size:clamp(26px,3.6vw,38px);line-height:1.1;margin:0 0 6px;overflow-wrap:anywhere}
-#verdict{font-size:22px;font-weight:700;color:var(--hi);margin:0 0 4px}
-dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0;padding:16px 0;border-block:1px solid var(--line)}
-dt{font-size:14px;color:var(--soft)}dd{margin:0;font-size:clamp(20px,2.6vw,28px);font-weight:600;line-height:1.2}dd small{display:block;font-size:13px;font-weight:400;color:var(--soft)}
-#own{display:flex;gap:12px;align-items:end;flex-wrap:wrap}#own label{flex:0 1 220px}
-#list,#how{background:var(--deep)}#list input,#list select{background:var(--bg)}
-#filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:12px}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th{font-size:14px;font-weight:500;color:var(--soft);text-align:right;padding:8px}
-td{padding:6px 8px;border-top:1px solid #4a5342;text-align:right}th:first-child,td:first-child{text-align:left;padding-left:0}
-td button{border:0;background:none;padding:4px 0;text-align:left;font-weight:600;overflow-wrap:anywhere}td button:hover{color:var(--hi)}
-.v{color:var(--hi);font-weight:600}#more{margin-top:16px}
-#scale{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;margin:20px auto}#scale div{padding:14px 12px;background:var(--up)}#scale b{display:block;font-size:18px}#scale .on{background:var(--hi);color:#23281f}
-#how{border-top:1px solid var(--line)}
-@media(max-width:640px){#game{grid-template-columns:minmax(0,1fr)}#coin{max-width:290px}#scale{grid-template-columns:minmax(0,1fr)}#scale div{display:flex;justify-content:space-between;gap:12px}
-thead{display:none}tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 0;border-top:1px solid #4a5342}td{border:0;padding:2px 0;text-align:left}td:first-child,td:nth-child(4){grid-column:1/-1}td::before{content:attr(data-l) " ";color:var(--soft);font-size:14px}}
-s{color:var(--soft)}.off{display:inline-block;background:var(--hi);color:#23281f;font-weight:700;font-size:14px;line-height:1.3;padding:1px 6px;border-radius:2px}
-#two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;margin:18px 0}#two>div{background:var(--deep);padding:14px}#two h3{font-size:15px;font-weight:500;margin:0;color:var(--soft)}#two b{display:block;font-size:clamp(20px,2.6vw,28px);line-height:1.25}#two span{display:block}#two .j{color:var(--hi);font-weight:600}#two .one{grid-column:1/-1}
-td small{display:block;font-size:14px;color:var(--soft)}td small.v{color:var(--hi)}
-</style></head><body>
+<meta name="theme-color" content="#121317">
+<link rel="preload" href="schrift/sofia-sans-extra-condensed-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+<header><div class="innen">
+<a class="logo" href="./">Stunden pro Euro</a>
+<nav aria-label="Seite"><a href="#angebote">Angebote</a><a href="#spiele">Alle Spiele</a><a href="#urteil">So wird gerechnet</a></nav>
+</div></header>
 <main>
-<section class="band"><div>
-<h1>Stunden pro Euro</h1>
-<p class="soft">Wie viel Spielzeit bekommst du bei einem Steam-Spiel für dein Geld?</p>
-<div id="box"><label for="q">Spiel suchen · <span id="total">weitere Spiele laden</span></label><input id="q" type="search" autocomplete="off" placeholder="Name des Spiels" aria-controls="hits"><ul id="hits"></ul></div>
-<div id="game" aria-live="polite">
-<svg id="coin" viewBox="0 0 400 400" role="img" aria-labelledby="ct"><title id="ct">Stunden pro Euro</title>
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#efdc86"/><stop offset="1" stop-color="#b8973a"/></linearGradient><linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f3f3ee"/><stop offset="1" stop-color="#b9bdb4"/></linearGradient></defs>
-<circle cx="208" cy="212" r="184" fill="#2c3228"/><circle cx="200" cy="200" r="184" fill="#8b7029"/><circle cx="200" cy="200" r="180" fill="url(#g)"/><circle cx="200" cy="200" r="126" fill="#8d9188"/><circle cx="200" cy="200" r="122" fill="url(#s)"/><g id="stars"></g>
-<g text-anchor="middle" fill="#262b22" font-family="Archivo,Tahoma,sans-serif"><text x="200" y="146" font-size="24" id="c1">1 € bringt dir</text><text x="200" y="228" font-size="76" font-weight="700" id="c2">–</text><text x="200" y="268" font-size="26" id="c3">Stunden</text></g></svg>
-<div><h2 id="name">Daten werden geladen</h2><p id="verdict"></p><p id="why"></p>
-<dl><div><dt>Spielzeit</dt><dd id="t">–</dd></div><div><dt>Positiv bewertet</dt><dd id="r">–</dd></div><div><dt>Preis jetzt</dt><dd id="p">–</dd></div></dl>
-<div id="two"></div><div id="own"><label>Dein Preis in €<input id="mine" inputmode="decimal" placeholder="z. B. 14,99"></label><a id="shop" href="https://store.steampowered.com/">Auf Steam ansehen</a></div></div></div>
+<section id="start"><div class="innen">
+<div class="frage">
+<h1>Wie viel Spiel steckt in deinem Geld?</h1>
+<p>Such ein Steam-Spiel und sieh, wie viele Stunden du für einen Euro bekommst.</p>
+<div class="suche"><label for="q">Spiel suchen <span class="leise" id="gesamt">Weitere Spiele laden</span></label>
+<input id="q" type="search" autocomplete="off" placeholder="z. B. Stardew Valley" aria-controls="treffer"><ul id="treffer"></ul></div>
+<label class="eigen">Woanders günstiger? Dein Preis in € <input id="mein" inputmode="decimal" autocomplete="off" placeholder="14,99"></label>
+</div>
+<article id="schild" aria-live="polite">
+<div class="oben" id="oben"><div><h2 id="name">Daten werden geladen</h2><span class="marke xl" id="rabatt" hidden></span><p class="leise" id="arten"></p></div></div>
+<div class="wert"><div><p id="vor"></p><p class="zahl"><b id="zahl">–</b><span>Stunden</span></p></div>
+<div class="preis"><p class="leise" id="statt"></p><p id="preis"></p></div></div>
+<div id="balken"></div>
+<div class="spruch"><div><p id="spruch"></p><span id="stufen"></span></div><p id="grund"></p></div>
+<div class="fuss"><dl><div><dt>Übliche Spielzeit</dt><dd id="zeit">–</dd></div><div><dt>Positiv bewertet</dt><dd id="positiv">–</dd></div></dl>
+<a id="shop" href="https://store.steampowered.com/"><svg aria-hidden="true" viewBox="0 0 150 34" width="150" height="34"><path id="code" fill="#f3f3f0"/></svg>Auf Steam ansehen</a></div>
+</article>
 </div></section>
-<section class="band" id="list"><div><h2>Am meisten Spielzeit fürs Geld</h2>
-<div id="filters"><label>Preis<select id="max"><option value="">Alle Preise</option><option value="0">Nur kostenlose</option><option value="500">Bis 5 €</option><option value="1000">Bis 10 €</option><option value="2000">Bis 20 €</option><option value="4000">Bis 40 €</option></select></label>
+
+<section id="angebote" class="band"><div class="innen">
+<h2 class="gross">Gerade reduziert</h2>
+<p class="leise">Angebote mit der meisten Spielzeit pro Euro, mindestens 80 % positiven Bewertungen und 1.000 Rezensionen.</p>
+<div id="regal"></div>
+</div></section>
+
+<section id="spiele" class="band"><div class="innen">
+<h2 class="gross">Alle Spiele</h2>
+<div id="filter">
+<div class="gruppe" id="kategorien" role="group" aria-label="Kategorie" hidden><span>Kategorie</span><div></div></div>
+<div class="gruppe" id="preise" role="group" aria-label="Preis"><span>Preis</span><div></div></div>
 <label>Bewertung<select id="min"><option value="0">Alle</option><option value="70">Ab 70 % positiv</option><option value="80" selected>Ab 80 % positiv</option><option value="90">Ab 90 % positiv</option></select></label>
 <label>Rezensionen<select id="viele"><option value="0">Alle</option><option value="100">Ab 100</option><option value="1000" selected>Ab 1.000</option><option value="10000">Ab 10.000</option></select></label>
-<label>Angebot<select id="rab"><option value="">Alle Spiele</option><option value="1">Nur reduzierte</option></select></label>
-<label>Sortieren nach<select id="sort"><option value="v">Stunden pro Euro jetzt</option><option value="o">Stunden pro Euro ohne Rabatt</option><option value="d">Höchster Rabatt</option><option value="t">Spielzeit</option><option value="r">Bewertung</option><option value="p">Preis, günstigste zuerst</option></select></label></div>
-<p class="soft" id="count"></p>
-<table><thead><tr><th>Spiel</th><th>Preis</th><th>Spielzeit</th><th>Positiv</th><th>Jetzt</th><th>Ohne Rabatt</th></tr></thead><tbody id="rows"></tbody></table><button id="more">Mehr anzeigen</button></div></section>
-<section class="band" id="how"><div><h2>So entsteht das Urteil</h2><p>Maßstab ist, was dich eine Stunde Spielzeit kostet. Die Stufen sind so gewählt, dass sie beliebte Steam-Spiele zum Normalpreis gut voneinander trennen. Sind weniger als 70 % der Bewertungen positiv, rutscht das Urteil eine Stufe ab, unter 40 % zwei Stufen.</p><div id="scale"></div>
-<p class="soft">Die typische Spielzeit ist der Median aus bis zu 300 Steam-Rezensionen je Spiel, ohne Ausreißer. Die Rezensionen sind mindestens 90 Tage alt, damit die Spieler Zeit zum Spielen hatten, außer bei neuen Spielen. Wer eine Rezension schreibt, spielt oft länger als andere Käufer, die Werte liegen also eher zu hoch. Spielzeiten, Bewertungen und deutsche Preise kommen von Steam. Preise, Rabatte und Bewertungen werden jede Nacht erneuert, Spielzeiten je nach Alter des Spiels wöchentlich bis jährlich. Unter 30 Rezensionen gibt es kein Urteil. <span id="stand"></span></p><p class="soft">Kein Angebot von Valve oder Steam.</p></div></section>
+<label>Sortieren nach<select id="sort"><option value="v">Stunden pro Euro</option><option value="o">Stunden pro Euro ohne Rabatt</option><option value="d">Höchster Rabatt</option><option value="c">Beliebtheit</option><option value="t">Spielzeit</option><option value="p">Preis, günstigste zuerst</option></select></label>
+</div>
+<div class="haken"><label><input type="checkbox" id="nurrabatt">Nur reduzierte</label><label><input type="checkbox" id="ohne">Auch Spiele ohne Spielzeit</label></div>
+<p id="typisch" aria-live="polite"></p>
+<p class="leise" id="anzahl"></p>
+<table><thead><tr><th scope="col">Spiel</th><th scope="col">Preis</th><th scope="col">Spielzeit</th><th scope="col">Positiv</th><th scope="col">Std. pro Euro</th><th scope="col">Urteil</th></tr></thead><tbody id="zeilen"></tbody></table>
+<button id="mehr" hidden>Mehr anzeigen</button>
+</div></section>
+
+<section id="urteil" class="band"><div class="innen">
+<h2 class="gross">Das Urteil hängt am Preis pro Stunde</h2>
+<p>Sind weniger als 70 % der Bewertungen positiv, rutscht das Urteil eine Stufe ab, unter 40 % zwei Stufen.</p>
+<div id="skala"><div><b>bis 0,25 €</b>Hervorragend</div><div><b>bis 0,50 €</b>Sehr gut</div><div><b>bis 1 €</b>Gut</div><div><b>bis 2 €</b>Mäßig</div><div><b>über 2 €</b>Teuer</div></div>
+<div class="spalten">
+<div><h3>Woher die Spielzeit kommt</h3><p>Sie ist der Median aus bis zu 300 Steam-Rezensionen je Spiel, ohne Ausreißer. Wer eine Rezension schreibt, spielt oft länger als andere Käufer, die Werte liegen also eher zu hoch.</p></div>
+<div><h3>Wann ein Urteil fehlt</h3><p>Unter 30 Rezensionen ist die Spielzeit nicht verlässlich. Solche Spiele findest du über die Suche, aber ohne Urteil. Steht dort „Spielzeit folgt“, wird sie noch geladen.</p></div>
+<div><h3>Wie aktuell die Daten sind</h3><p>Preise, Rabatte und Bewertungen werden jede Nacht erneuert, Spielzeiten je nach Alter des Spiels wöchentlich bis jährlich.</p></div>
+</div>
+</div></section>
 </main>
-<script>
-{
-const $=i=>document.getElementById(i),nf=(x,d=0)=>x.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
-const eur=c=>c?nf(c/100,2)+' €':'Kostenlos',hrs=m=>nf(m/60,m<600?1:0);
-const G=[['Hervorragend','bis 25 Cent je Stunde',.25],['Sehr gut','bis 50 Cent',.5],['Gut','bis 1 €',1],['Mäßig','bis 2 €',2],['Teuer','über 2 €',Infinity]];
-let ready=false,all=[],cur=null,shown=25,hit=-1;
-const time=g=>g.m,rate=g=>g.r,perE=(g,p=g.p)=>!time(g)?0:p?time(g)/60/(p/100):Infinity;
-const level=(g,p=g.p)=>{const c=p/100/(time(g)/60);return Math.min(4,G.findIndex(x=>c<=x[2])+(rate(g)<40?2:rate(g)<70?1:0))};
-const off=g=>g.o>g.p?Math.min(g.p?99:100,Math.round(100*(1-g.p/g.o))):0,nodata=g=>g.k<0&&g.c>=30?'Spielzeit folgt':'Zu wenig Daten',verdict=(g,p=g.p)=>!time(g)?nodata(g):p?G[level(g,p)][0]:'Kostenlos';
-const mk=(t,x,c)=>{const e=document.createElement(t);e.textContent=x;if(c)e.className=c;return e},num=x=>x===Infinity?'–':nf(x,x<10?1:0);
-$('stars').innerHTML=Array.from({length:12},(_,i)=>`<path d="M0-13 3.1-4.2 12.4-4 5 1.6 7.6 10.5 0 5.2-7.6 10.5-5 1.6-12.4-4-3.1-4.2z" fill="#8b7029" transform="translate(${200+153*Math.sin(i*Math.PI/6)} ${200-153*Math.cos(i*Math.PI/6)})"/>`).join('');
-$('scale').innerHTML=G.map(x=>`<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
-function own(){const s=$('mine').value.trim().replace(',','.');return /^\d+(\.\d+)?$/.test(s)?Math.round(s*100):null}
-function show(){const g=cur;if(!g)return;const o=own(),p=o??g.p,h=time(g)/60,free=!p,v=perE(g,p);
-$('name').textContent=g.n;$('verdict').textContent=!h?nodata(g):free?'Kostet nichts':'Preis-Leistung'+(o!=null?' bei '+eur(p):off(g)?' mit Rabatt':'')+': '+verdict(g,p).toLowerCase();
-$('c1').textContent=free?'Kostenlos':'1 € bringt dir';$('c2').textContent=!h?'–':free?hrs(time(g)):num(v);$('c3').textContent='Stunden';
-$('ct').textContent=free?'Kostenlos':'1 Euro bringt '+num(v)+' Stunden';
-const cost=free?0:p/100/h,down=!free&&h&&rate(g)<70;
-$('why').textContent=!h?(g.k<0&&g.c>=30?'Die Spielzeit für dieses Spiel wird noch geladen.':'Es gibt noch zu wenige Rezensionen für eine verlässliche Spielzeit.'):free?'Hier riskierst du nur deine Zeit. Mögliche Käufe im Spiel sind nicht eingerechnet.':(cost<.005?'Eine Stunde kostet dich weniger als 1 Cent.':`Eine Stunde kostet dich etwa ${cost<.995?nf(cost*100)+' Cent':nf(cost,2)+' €'}.`)+(down?' Wegen der schwachen Bewertungen fällt das Urteil niedriger aus.':'');
-$('t').textContent=h?hrs(time(g))+' Std.':'–';const k=document.createElement('small');k.textContent=h?'aus '+nf(g.k)+' Rezensionen':'';$('t').append(k);
-$('r').textContent=g.c?nf(rate(g))+' %':'–';const n=document.createElement('small');n.textContent=nf(g.c)+' Bewertungen';$('r').append(n);
-$('p').textContent=eur(g.p);if(off(g)){const sm=mk('small','');sm.append(mk('s',eur(g.o)),' ',mk('span','−'+off(g)+' %','off'));$('p').append(sm)}
-const card=(t,p)=>{const d=mk('div','');d.append(mk('h3',t),mk('b',p?h?num(perE(g,p))+' Std. pro €':'–':'Kostenlos'),mk('span','bei '+eur(p)),mk('span',p||!h?verdict(g,p):hrs(time(g))+' Std. für 0 €','j'));return d};
-if(!g.o)$('two').replaceChildren();else if(off(g))$('two').replaceChildren(card('Mit Rabatt (−'+off(g)+' %)',g.p),card('Ohne Rabatt',g.o));else{const d=card('Normalpreis, zurzeit kein Rabatt',g.o);d.className='one';$('two').replaceChildren(d)}
-$('shop').href='https://store.steampowered.com/app/'+Number(g.id)+'/';
-[...$('scale').children].forEach((d,i)=>d.classList.toggle('on',!free&&!!h&&i===level(g,p)))}
-function pick(g,jump){cur=g;$('mine').value='';$('q').value='';$('hits').replaceChildren();show();if(jump)$('box').scrollIntoView({block:'start'})}
-function list(){const mx=$('max').value,mn=+$('min').value,s=$('sort').value,vi=+$('viele').value,byV=s==='v'||s==='o',onlyFree=mx==='0';
-let a=all.filter(g=>g.c>=vi&&(!mn||g.c&&rate(g)>=mn)&&(mx===''||(onlyFree?!g.p:g.p&&g.p<=+mx))&&(!$('rab').value||off(g)));
-if(byV)a=a.filter(g=>time(g)&&(onlyFree||(s==='v'?g.p:g.o)));if(s==='t')a=a.filter(time);if(s==='d')a=a.filter(off);
-const key=onlyFree&&byV||s==='t'?time:s==='o'?g=>perE(g,g.o):s==='d'?off:s==='r'?rate:s==='p'?g=>-g.p:g=>perE(g);
-a.sort((x,y)=>key(y)-key(x)||y.c-x.c);
-$('count').textContent=(a.length?nf(a.length)+(a.length===1?' Spiel':' Spiele')+(byV&&mx===''?', ohne kostenlose':'')+'.':'Kein Spiel passt zu diesen Filtern.')+(byV?' Spiele ohne genug Daten findest du über die Suche oder eine andere Sortierung.':'');
-const val=(g,p)=>!time(g)?[mk('small',nodata(g))]:p?[num(perE(g,p))+' Std./€',mk('small',verdict(g,p),'v')]:['Kostenlos'];
-$('rows').replaceChildren(...a.slice(0,shown).map(g=>{const tr=mk('tr',''),b=mk('button',g.n);b.onclick=()=>pick(g,1);
-const pr=[eur(g.p)];if(off(g)){const q=mk('small','');q.append(mk('s',eur(g.o)),' ',mk('span','−'+off(g)+' %','off'));pr.push(q)}
-[['',[b]],['Preis',pr],['Spielzeit',[time(g)?hrs(time(g))+' Std.':'–']],['Positiv',[g.c?nf(rate(g))+' %':'–']],[off(g)?'Mit Rabatt':'Jetzt',val(g,g.p)],['Ohne Rabatt',off(g)?val(g,g.o):[mk('small','kein Rabatt')]]].forEach(([l,x])=>{const td=mk('td','');if(l)td.dataset.l=l;td.append(...x);tr.append(td)});return tr}));
-$('more').hidden=a.length<=shown}
-const norm=s=>s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]+/gu,'');
-function find(){const q=norm($('q').value);hit=-1;if(!q)return $('hits').replaceChildren();
-const m=all.filter(g=>(g.q??=norm(g.n)).includes(q)).sort((a,b)=>(b.q===q)-(a.q===q)||b.q.startsWith(q)-a.q.startsWith(q)||b.c-a.c).slice(0,7);
-$('hits').replaceChildren(...m.map(g=>{const li=document.createElement('li'),b=document.createElement('button');b.textContent=g.n;b.onclick=()=>pick(g);li.append(b);return li}));
-if(!m.length){const li=document.createElement('li');li.style.padding='12px';li.textContent=ready?'Dieses Spiel gibt es im deutschen Steam-Shop gerade nicht.':'Die übrigen Spiele laden noch.';$('hits').append(li)}}
-$('q').oninput=find;$('q').onkeydown=e=>{const b=[...$('hits').querySelectorAll('button')];if(e.key==='Escape')$('hits').replaceChildren();if(!b.length)return;
-if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();hit=(hit+(e.key==='ArrowDown'?1:-1)+b.length)%b.length;[...$('hits').children].forEach((l,i)=>l.classList.toggle('on',i===hit))}if(e.key==='Enter')b[Math.max(0,hit)].click()};
-$('mine').oninput=show;for(const i of['max','min','viele','rab','sort'])$(i).onchange=()=>{shown=25;list()};$('more').onclick=()=>{shown+=25;list()};
-const F=['max','min','viele','rab','sort'];
-const load=f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw r.status;return r.json()}).then(j=>{all=all.concat(j.spiele.map(([id,n,p,o,r,c,m,k])=>({id,n,p,o,r,c,m,k})));return j});
-const start=async(d)=>{const s=d||{};for(const i of F)if(s[i]!=null)$(i).value=s[i];
-try{const j=await load('spiele-1.json');$('stand').textContent='Stand: '+j.stand.split('-').reverse().join('.')+'.'}catch{$('name').textContent='Die Spieldaten konnten nicht geladen werden.';return}
-pick(all.find(g=>g.id===s.id)||all.find(g=>g.id===413150)||all[0]);if(s.mine){$('mine').value=s.mine;show()}if(s.q){$('q').value=s.q;find()}list();
-try{await load('spiele-2.json');ready=true;$('total').textContent=nf(all.length)+' Spiele im deutschen Steam-Shop'}catch{$('total').textContent='Weniger bekannte Spiele konnten nicht geladen werden.'}
-list();if($('q').value)find()};
-const hot=window.claude?.hot;hot?.snapshot?.(()=>({id:cur?.id,mine:$('mine').value,q:$('q').value,...Object.fromEntries(F.map(i=>[i,$(i).value]))}));
-hot?.ready?hot.ready(start):start(hot?.data);
-}
-</script></body></html>
+<footer><div class="innen"><span>Spielzeiten, Bewertungen und deutsche Preise von Steam. <span id="stand"></span></span><span>Diese Seite ist nicht mit Valve oder Steam verbunden. Cover und Namen gehören den jeweiligen Rechteinhabern.</span><a href="datenschutz.html">Datenschutz</a></div></footer>
+<script src="app.js"></script>
+</body>
+</html>
