@@ -64,7 +64,7 @@ thead{display:none}tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))
 {
 const $=i=>document.getElementById(i),nf=(x,d=0)=>x.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
 const eur=c=>c?nf(c/100,2)+' €':'Kostenlos',hrs=m=>nf(m/60,m<600?1:0);
-const G=[['Hervorragend','bis 10 Cent je Stunde',.1],['Sehr gut','bis 25 Cent',.25],['Gut','bis 60 Cent',.6],['Mäßig','bis 1,50 €',1.5],['Teuer','über 1,50 €',Infinity]];
+const G=[['Hervorragend','bis 25 Cent je Stunde',.25],['Sehr gut','bis 50 Cent',.5],['Gut','bis 1 €',1],['Mäßig','bis 2 €',2],['Teuer','über 2 €',Infinity]];
 let all=[],cur=null,shown=25,hit=-1;
 const time=g=>g.m,rate=g=>g.r,perE=(g,p=g.p)=>!time(g)?0:p?time(g)/60/(p/100):Infinity;
 const level=(g,p=g.p)=>{const c=p/100/(time(g)/60);return Math.min(4,G.findIndex(x=>c<=x[2])+(rate(g)<40?2:rate(g)<70?1:0))};
