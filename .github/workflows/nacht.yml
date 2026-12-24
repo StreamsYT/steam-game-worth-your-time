@@ -69,6 +69,12 @@ jobs:
           cp -r daten/spiele-*.json daten/cover seite/
           if [ -f daten/neu.json ]; then cp daten/neu.json seite/; fi
           if [ -d daten/tag ]; then cp -r daten/tag seite/; fi
+      - name: Fassung eintragen   # neue Adresse je Fassung, sonst zeigen Browser alte Dateien
+        working-directory: seite
+        run: |
+          V=$(cat app.js stil.css *.html | sha256sum | cut -c1-10)
+          sed -i "s/\"stil\.css\"/\"stil.css?v=$V\"/;s/\"app\.js\"/\"app.js?v=$V\"/" *.html
+          echo "$V" > fassung.txt
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

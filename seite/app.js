@@ -1,4 +1,9 @@
 'use strict';
+// Browser behalten die Seite bis zu 10 Minuten im Zwischenspeicher. Ist online eine neuere Fassung,
+// lädt sich die Seite einmal selbst neu. Die Nummer trägt der Ablauf beim Veröffentlichen ein.
+const FASSUNG = new URL(document.currentScript.src).searchParams.get('v');
+if (FASSUNG && performance.getEntriesByType('navigation')[0]?.type !== 'reload')
+  fetch('fassung.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : FASSUNG).then(v => { if (v.trim() !== FASSUNG) location.reload(); }).catch(() => {});
 const $ = i => document.getElementById(i);
 const nf = (x, d = 0) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const eur = c => c ? nf(c / 100, 2) + ' €' : 'Kostenlos';
@@ -208,7 +213,7 @@ async function schalte(t) {
 async function ladeKategorie(t, menge) {
   if (!t.passt) {
     try {
-      const r = await fetch(`tag/${t.datei}.json`);
+      const r = await fetch(`tag/${t.datei}.json`, { cache: 'no-cache' });
       if (!r.ok) throw new Error(r.status);
       let id = 0;
       const ids = new Set((await r.json()).map(d => id += d)); // gespeichert sind nur die Abstände
