@@ -212,11 +212,15 @@ function knoepfe(box, eintraege, aktiv, setze) {
 }
 
 // Kategorien: Auswahl und häufige als Knöpfe, alle übrigen im aufklappbaren Feld mit Suche
-async function schalte(t) {
-  if (!gewaehlt.delete(t)) gewaehlt.add(t);
+const schalte = t => setzeTag(t, gewaehlt, raus);
+async function setzeTag(t, menge, andere) {
+  if (!menge.delete(t)) {
+    menge.add(t);
+    andere.delete(t); // gleichzeitig verlangen und ausschließen ergäbe nie einen Treffer
+  }
   zeigeKategorien();
   neu();
-  if (gewaehlt.has(t)) await ladeKategorie(t, gewaehlt);
+  if (menge.has(t)) await ladeKategorie(t, menge);
 }
 async function ladeKategorie(t, menge) {
   if (!t.passt) {
@@ -229,7 +233,6 @@ async function ladeKategorie(t, menge) {
     } catch {
       menge.delete(t);
       zeigeKategorien();
-      zeigeRaus();
       neu();
       $('anzahl').textContent = `„${t.name}“ konnte nicht geladen werden. Versuch es bitte noch einmal.`;
       return;
@@ -239,6 +242,7 @@ async function ladeKategorie(t, menge) {
 }
 const katknopf = (t, zahl) => el('button', { type: 'button', ariaPressed: String(gewaehlt.has(t)), onclick: () => schalte(t) }, t.name, zahl && t.anzahl ? el('small', {}, nf(t.anzahl)) : '');
 function zeigeKategorien() {
+  zeigeChips.forEach(f => f());
   const fokus = document.activeElement?.closest('#kategorien button')?.firstChild?.data, imFeld = !!document.activeElement?.closest('#alletags');
   const vorn = [...gewaehlt, ...tags.filter(t => t.schnell && !gewaehlt.has(t)).sort((a, b) => SCHNELL.indexOf(a.name) - SCHNELL.indexOf(b.name))];
   $('schnell').replaceChildren(el('button', { type: 'button', ariaPressed: String(!gewaehlt.size), onclick: () => { gewaehlt.clear(); zeigeKategorien(); neu(); } }, 'Alle'), ...vorn.map(t => katknopf(t)));
@@ -270,14 +274,63 @@ function erweitert() {
     if (von != null || bis != null) grenzen.push({ id, passt: g => { const x = wert(g); return x != null && (von == null || x >= von) && (bis == null || x <= bis); } });
   }
   const urteile = new Set([...$('urteile').querySelectorAll('[aria-pressed=true]')].map(b => b.dataset.wert)), name = norm($('namefilter').value);
-  const n = grenzen.length + (urteile.size > 0) + !!name + raus.size;
+  const n = grenzen.length + (urteile.size > 0) + !!name + gewaehlt.size + raus.size;
   $('aktiv').textContent = n ? ` (${n} aktiv)` : '';
   return { grenzen, urteile, passt: g => grenzen.every(x => x.passt(g)) && (!urteile.size || urteile.has(urteil(g)))
     && (!name || (g.q ??= norm(g.name)).includes(name)) && ![...raus].some(t => t.passt(g)) };
 }
-function zeigeRaus() {
-  $('rausliste').replaceChildren(...[...raus].map(t => el('button', { type: 'button', ariaLabel: t.name + ' nicht mehr ausschließen', onclick: () => { raus.delete(t); zeigeRaus(); neu(); } }, t.name + ' ×')));
+// Tagfelder: Mehrfachauswahl mit Vorschlägen beim Tippen, nur vorhandene Steam-Tags
+const VORSCHLAG = [1, 2, 0, 3, 4]; // ohne Eingabe stehen Genres und Themen vor Funktionen und Plattformen
+function tagfeld(id, titel, hilfe, menge, andere) {
+  let an = -1, treffer = [];
+  const chips = el('div', { className: 'chips' });
+  const liste = el('ul', { id: id + 'liste', role: 'listbox', ariaLabel: titel, ariaMultiSelectable: 'true', hidden: true });
+  const feld = el('input', { id, role: 'combobox', autocomplete: 'off', placeholder: 'Tag suchen, z. B. Horror', ariaAutoComplete: 'list', ariaExpanded: 'false', 'aria-controls': id + 'liste' });
+  const zu = () => { an = -1; liste.hidden = true; feld.ariaExpanded = 'false'; feld.removeAttribute('aria-activedescendant'); };
+  const markiere = i => {
+    liste.children[an]?.classList.remove('an');
+    an = i;
+    const l = liste.children[an];
+    l?.classList.add('an');
+    l?.scrollIntoView({ block: 'nearest' });
+    if (l) feld.setAttribute('aria-activedescendant', l.id); else feld.removeAttribute('aria-activedescendant');
+  };
+  const auf = () => {
+    const q = norm(feld.value), rang = t => q ? !norm(t.name).startsWith(q) : VORSCHLAG.indexOf(t.gruppe);
+    treffer = tags.filter(t => norm(t.name).includes(q)).sort((a, b) => rang(a) - rang(b) || (b.anzahl || 0) - (a.anzahl || 0));
+    liste.replaceChildren(...treffer.map((t, i) => el('li', { id: id + i, role: 'option', ariaSelected: String(menge.has(t)), onclick: () => waehleTag(t) }, el('span', {}, t.name), t.anzahl ? el('small', {}, nf(t.anzahl)) : '')));
+    if (!treffer.length) liste.append(el('li', { className: 'leer' }, 'Diesen Tag gibt es bei Steam nicht.'));
+    liste.hidden = false;
+    liste.scrollTop = 0;
+    feld.ariaExpanded = 'true';
+    markiere(q && treffer.length ? 0 : -1);
+  };
+  const waehleTag = t => { setzeTag(t, menge, andere); feld.value = ''; auf(); feld.focus({ preventScroll: true }); };
+  liste.onmousedown = e => e.preventDefault(); // der Klick soll das Feld nicht verlassen
+  feld.onfocus = feld.onclick = () => { if (liste.hidden) auf(); };
+  feld.oninput = auf;
+  feld.onblur = () => { feld.value = ''; zu(); };
+  feld.onkeydown = e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (liste.hidden) return auf();
+      const n = treffer.length;
+      if (n) markiere(e.key === 'ArrowDown' ? (an + 1) % n : (Math.max(an, 0) - 1 + n) % n);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (treffer[an] && !liste.hidden) waehleTag(treffer[an]);
+    } else if (e.key === 'Escape') {
+      feld.value = '';
+      zu();
+    } else if (e.key === 'Backspace' && !feld.value && menge.size) {
+      setzeTag([...menge].pop(), menge, andere);
+      if (!liste.hidden) auf();
+    }
+  };
+  $('tagfelder').append(el('div', { className: 'tagfeld ' + id }, el('label', { htmlFor: id }, titel, el('small', {}, hilfe)), chips, feld, liste));
+  return () => chips.replaceChildren(...[...menge].map(t => el('button', { type: 'button', ariaLabel: t.name + ' entfernen', onclick: () => { setzeTag(t, menge, andere); if (matchMedia('(pointer:fine)').matches) feld.focus({ preventScroll: true }); } }, t.name + ' ×')));
 }
+const zeigeChips = [tagfeld('tagmit', 'Muss enthalten', 'Das Spiel hat alle diese Tags', gewaehlt, raus), tagfeld('tagohne', 'Ausschließen', 'Das Spiel hat keinen dieser Tags', raus, gewaehlt)];
 let warten;
 const gleich = () => { clearTimeout(warten); warten = setTimeout(neu, 250); };
 for (const [id, name, einheit, , gruppe] of FELDER) $('felder-' + gruppe).append(el('fieldset', { id: 'feld-' + id }, el('legend', {}, name + (einheit ? ` in ${einheit}` : '')),
@@ -292,15 +345,6 @@ $('urteile').replaceChildren(...[...URTEILE, 'Kostenlos', 'Zu wenig Daten', 'Spi
   neu();
 } }, u)));
 $('namefilter').oninput = gleich;
-$('rausfeld').onchange = async () => {
-  const t = tags.find(t => t.name.toLowerCase() === $('rausfeld').value.trim().toLowerCase());
-  if (!t) return;
-  $('rausfeld').value = '';
-  raus.add(t);
-  zeigeRaus();
-  neu();
-  await ladeKategorie(t, raus);
-};
 const VORGABE = Object.fromEntries(['min', 'viele', 'sort'].map(i => [i, $(i).value]));
 $('zurueck').onclick = () => { setzeZurueck(); neu(); };
 function setzeZurueck() {
@@ -313,7 +357,6 @@ function setzeZurueck() {
   $('nurrabatt').checked = $('ohne').checked = false;
   preis = '';
   [...$('preise').lastElementChild.children].forEach((b, i) => { b.ariaPressed = String(!i); });
-  zeigeRaus();
   zeigeKategorien();
 }
 
@@ -330,7 +373,6 @@ async function ladeKategorien() {
   }
   $('kategorien').hidden = !tags.length;
   zeigeKategorien();
-  $('tagnamen').replaceChildren(...tags.map(t => el('option', { value: t.name })));
 }
 
 function neu() { zeigen = SEITE; liste(); }

@@ -107,7 +107,13 @@ dl{display:flex;flex-wrap:wrap;gap:14px 32px}dt{color:var(--leise);font-size:15p
 fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:0;margin:0;padding:0}legend{padding:0 0 4px;font-size:15px;font-weight:600}
 .feldbox input{width:100%;height:46px;padding:0 12px;border:2px solid var(--rand);border-radius:6px;background:var(--karte);font-weight:400}.feldbox input[aria-invalid=true]{border-color:var(--rotschrift)}
 .neben{margin-top:10px;display:flex;flex-direction:column-reverse}.neben #typisch{margin-top:10px}
-.lang{display:grid;gap:4px;max-width:420px;font-size:15px;font-weight:600}.lang input{font-size:17px}#rausliste:not(:empty){margin-top:6px}
+.lang{display:grid;gap:4px;max-width:420px;font-size:15px;font-weight:600}.lang input{font-size:17px}
+/* Tagfelder */
+#tagfelder{gap:18px 24px}.tagfeld{display:grid;gap:8px;align-content:start}.tagfeld label{font-size:15px;font-weight:600}.tagfeld label small{display:block;font-size:14px;font-weight:400;color:var(--leise)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips:empty{display:none}.chips button{min-height:40px;padding:0 12px;border:0;border-radius:6px;background:var(--gelb);color:var(--tinte);font-size:16px;font-weight:600;text-align:left}.tagohne .chips button{background:var(--rot);color:#fff}
+.tagfeld ul{margin:0;padding:4px 0;list-style:none;max-height:290px;overflow-y:auto;border:2px solid var(--rand);border-radius:6px;background:var(--karte);scrollbar-width:thin;scrollbar-color:var(--rand) transparent}
+.tagfeld li{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:42px;padding:6px 12px;font-size:16px;line-height:1.25;cursor:pointer}.tagfeld li small{font-size:14px;color:var(--leise)}.tagfeld li:is(:hover,.an){background:var(--linie)}
+.tagfeld li[aria-selected=true]{font-weight:700}.tagfeld li[aria-selected=true] span::before{content:'✓ ';color:var(--gelb)}.tagfeld .leer{color:var(--leise);cursor:default}
 #zurueck{justify-self:start;min-height:46px;padding:0 18px;border:2px solid var(--gelb);border-radius:6px;background:none;font-weight:600}
 #filter select:disabled,.gruppe button:disabled{opacity:.45;cursor:default}.spiel button small{display:block;font-size:15px;font-weight:400;color:var(--leise)}
 #typisch{margin:10px 0 0}#typisch b{color:var(--gelb)}#typisch+p{display:flex;flex-wrap:wrap;gap:0 24px;margin:6px 0 20px}
