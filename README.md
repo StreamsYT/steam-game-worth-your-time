@@ -2,7 +2,7 @@
 
 Zeigt für beliebte Steam-Spiele, wie viele Stunden Spielzeit man für sein Geld bekommt, mit Preis, Bewertung und einem Urteil.
 
-- `seite/`: die Webseite (Schrift Sofia Sans, Open Font License). Beide HTML-Seiten sind per `noindex` vor Suchmaschinen verborgen, zum Freigeben die Zeile entfernen
+- `seite/`: die Webseite (Schrift Sofia Sans, Open Font License). Alle HTML-Seiten sind per `noindex` vor Suchmaschinen verborgen, zum Freigeben die Zeile entfernen
 - `abruf.py`: holt die Daten von Steam, braucht nur Python 3.13 und keinen Schlüssel
 - `.github/workflows/nacht.yml`: aktualisiert und veröffentlicht die Seite jede Nacht
 - Zweig `daten`: die abgerufenen Daten, immer nur der neueste Stand
