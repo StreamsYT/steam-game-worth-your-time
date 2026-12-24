@@ -94,9 +94,9 @@ jobs:
         with:
           artifact_name: github-pages-${{ matrix.minuten }}-${{ github.run_attempt }}
       - name: Weiter auffüllen, solange Spielzeiten fehlen
-        # Nur die letzte Stufe startet den nächsten Lauf, und nur wenn noch keiner wartet:
+        # Nur die zweite, letzte Stufe startet den nächsten Lauf, und nur wenn noch keiner wartet:
         # GitHub lässt höchstens einen Lauf warten und meldet jeden verdrängten als abgebrochen.
-        if: matrix.minuten > 0 && strategy.job-index == strategy.job-total - 1 && steps.daten.outputs.weiter == 'ja'
+        if: strategy.job-index > 0 && steps.daten.outputs.weiter == 'ja'
         run: |
           wartend=$(for s in pending queued; do gh api "repos/$GH_REPO/actions/workflows/nacht.yml/runs?status=$s" --jq '.workflow_runs[] | select(.event != "push") | .id'; done)
           if [ -z "$wartend" ]; then gh workflow run nacht.yml --ref main; else echo "Es wartet schon ein Lauf: $wartend"; fi
