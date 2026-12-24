@@ -75,6 +75,8 @@ dl{display:flex;flex-wrap:wrap;gap:14px 32px}dt{color:var(--leise);font-size:15p
 .normal{color:var(--leise);font-weight:400;white-space:nowrap}#preis .normal{font-size:.6em;font-weight:700}#treffer button>span+span{flex:none}td>b,.p b{white-space:nowrap}
 .einheit{display:block;margin-top:4px}.v{white-space:nowrap}.neben-wert{font-size:20px;font-weight:600}#zahlzeile .neben-wert{font-size:.8em;font-weight:800}td .neben-wert{font-size:17px;display:inline!important}
 
+.ganz{display:inline-block;margin-right:10px;white-space:nowrap}#aktuell{font-size:15px}.aktuell{display:flex!important;flex-wrap:wrap;justify-content:flex-start!important;gap:0 12px!important;width:100%;font-size:14px;line-height:1.35;font-weight:400;color:var(--leise)}
+
 /* Farben der Urteile: Grün, Hellgrün, Gelb, Orange, Rot */
 .f0{--f:#35d873}.f1{--f:#a8e036}.f2{--f:#ffd90f}.f3{--f:#ff9b3d}.f4{--f:#ff6b61}.ohne-urteil{--f:var(--leise)}
 :is(b,span,p).f0,:is(b,span,p).f1,:is(b,span,p).f2,:is(b,span,p).f3,:is(b,span,p).f4,:is(b,span,p).ohne-urteil{color:var(--f)}
@@ -84,7 +86,7 @@ dl{display:flex;flex-wrap:wrap;gap:14px 32px}dt{color:var(--leise);font-size:15p
 #regal{margin-top:28px;border-top:14px solid var(--gelb);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 16px}
 #regal article{display:flex;flex-direction:column;border-radius:0 0 8px 8px;overflow:hidden;background:var(--karte);transition:transform .15s}#regal article:hover{transform:translateY(5px)}
 #regal button{flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:14px;padding:14px 16px 16px;border:0;background:none;text-align:left}
-#regal button>span{display:flex;justify-content:space-between;gap:12px;width:100%}#regal button>span:first-child{align-items:flex-start;font-weight:700;line-height:1.2;overflow-wrap:anywhere}#regal button>span:last-child{align-items:flex-end}
+#regal button>span{display:flex;justify-content:space-between;gap:12px;width:100%}#regal button>span:first-child{align-items:flex-start;font-weight:700;line-height:1.2;overflow-wrap:anywhere}#regal button>span:nth-child(2){align-items:flex-end}
 #regal .v{font-size:15px;font-weight:600}#regal .v b{font:900 76px/.82 var(--gross);margin-bottom:6px}
 #regal .p{text-align:right;font-size:15px}#regal .p b{display:block;font:800 32px/1 var(--gross)}
 

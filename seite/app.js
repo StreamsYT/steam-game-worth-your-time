@@ -54,6 +54,12 @@ const FELDER = [
   ['jahr', 'Erscheinungsjahr', '', g => g.jahr || null, 'wertung'],
 ];
 const shop = g => 'https://store.steampowered.com/app/' + Number(g.id) + '/';
+// Wann die Angaben zuletzt aktualisiert wurden: Preise und Bewertungen für alle Spiele gleich, Spielzeiten je Spiel
+let stand = '';
+const stellen = n => String(n).padStart(2, '0');
+const standText = lang => { const [d, zeit] = stand.split('T'), [j, m, t] = d.split('-'); return `${t}.${m}.${lang ? j : ''}` + (zeit ? `, ${zeit}` + (lang ? ' Uhr' : '') : ''); };
+const gemessen = (g, lang) => { if (!g.gemessen) return ''; const d = new Date(g.gemessen * 864e5), j = String(d.getUTCFullYear()); return `${stellen(d.getUTCDate())}.${stellen(d.getUTCMonth() + 1)}.${lang ? j : j.slice(2)}`; };
+const aktuell = g => el('span', { className: 'aktuell', title: 'Zuletzt aktualisiert' }, el('span', {}, 'Preis: ' + standText()), g.gemessen ? el('span', {}, 'Spielzeit: ' + gemessen(g)) : '');
 const stufen = s => el('span', { className: 'stufen f' + s, ariaHidden: 'true' }, ...URTEILE.map((_, i) => el('i', { className: i < 5 - s ? 'an' : '' })));
 
 // Bildnamen der selteneren Spiele liegen in 100 kleinen Dateien und werden nur bei Bedarf geladen
@@ -122,6 +128,7 @@ function schild() {
   $('zeit').textContent = g.minuten ? std(g.minuten) : 'unbekannt';
   $('positiv').textContent = g.rezensionen ? g.positiv + ' % von ' + nf(g.rezensionen) : 'keine Bewertungen';
   $('jahr').textContent = g.jahr || 'unbekannt';
+  $('aktuell').textContent = `Zuletzt aktualisiert: Preis und Bewertung ${standText(true)}` + (g.gemessen ? `, Spielzeit ${gemessen(g, true)}` : '') + '.';
   $('shop').href = shop(g);
   $('code').setAttribute('d', strichcode(g.id));
 }
@@ -139,7 +146,7 @@ function regal() {
   $('angebote').hidden = !a.length;
   $('regal').replaceChildren(...a.map(g => el('article', {}, cover(g), el('button', { onclick: () => waehle(g, true) },
     el('span', {}, el('span', {}, g.name), el('span', { className: 'marke' }, minus(g))),
-    el('span', {}, el('span', { className: 'v' }, el('b', { className: farbe(g) }, num(proEuro(g))), klammerWert(g), el('span', { className: 'einheit' }, 'Std. pro Euro')), el('span', { className: 'p' }, el('b', {}, eur(g.preis)), klammer(g)))))));
+    el('span', {}, el('span', { className: 'v' }, el('b', { className: farbe(g) }, num(proEuro(g))), klammerWert(g), el('span', { className: 'einheit' }, 'Std. pro Euro')), el('span', { className: 'p' }, el('b', {}, eur(g.preis)), klammer(g))), aktuell(g)))));
 }
 
 // Neu und lohnenswert: ein Spiel je Kategorie, ausgewählt beim nächtlichen Datenabruf
@@ -155,6 +162,7 @@ async function ladeNeu() {
       el('span', { className: 'titel' }, el('b', {}, g.name), el('small', {}, 'Seit ' + seit + ', ' + g.positiv + ' % positiv')),
       el('span', { className: 'werte' }, el('span', { className: 'v' }, el('b', { className: farbe(g) }, num(proEuro(g))), klammerWert(g), el('span', { className: 'einheit' }, 'Std. pro Euro')),
         el('span', { className: 'p' }, el('b', {}, eur(g.preis)), klammer(g))),
+      aktuell(g),
       el('span', { className: 'weiter' }, `Alle in ${t.name}`))));
   } catch { /* ohne diese Datei bleibt der Block ausgeblendet */ }
 }
@@ -185,9 +193,9 @@ function liste() {
   $('zeilen').replaceChildren(...a.slice(0, zeigen).map(g => {
     const v = proEuro(g), r = rabatt(g);
     return el('tr', {},
-      el('th', { scope: 'row' }, el('span', { className: 'spiel' }, cover(g), el('button', { onclick: () => waehle(g, true) }, g.name, g.jahr ? el('small', {}, String(g.jahr)) : ''))),
+      el('th', { scope: 'row' }, el('span', { className: 'spiel' }, cover(g), el('button', { onclick: () => waehle(g, true) }, g.name, el('small', { title: 'Erscheinungsjahr und letzte Aktualisierung von Preis und Bewertung' }, g.jahr ? el('span', { className: 'ganz' }, String(g.jahr)) : '', el('span', { className: 'ganz' }, 'Stand ' + standText()))))),
       td('Preis', el('b', {}, eur(g.preis)), klammer(g), r ? el('small', {}, el('b', {}, minus(g))) : ''),
-      td('Spielzeit', g.minuten ? std(g.minuten) : '–'),
+      td('Spielzeit', g.minuten ? std(g.minuten) : '–', g.gemessen ? el('small', { title: 'Spielzeit zuletzt aktualisiert' }, gemessen(g)) : ''),
       td('Positiv', g.rezensionen ? g.positiv + ' %' : '–'),
       td('Std. pro Euro', el('span', { className: 'std ' + farbe(g) }, v ? num(v) : '–'), klammerWert(g)),
       td('Urteil', el('b', { className: farbe(g) }, urteil(g)), v ? stufen(stufe(g)) : ''));
@@ -366,7 +374,8 @@ async function lade(datei) {
 (async () => {
   try {
     const j = await lade('spiele-1.json');
-    $('stand').textContent = 'Stand: ' + j.stand.split('-').reverse().join('.') + '.';
+    stand = j.stand;
+    $('stand').textContent = 'Stand: ' + standText(true) + '.';
     if (j.kategorien?.length) {
       kategorien = j.kategorien;
       typisch = j.kategorie_minuten || [];

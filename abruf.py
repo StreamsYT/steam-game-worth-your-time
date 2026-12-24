@@ -335,7 +335,7 @@ def speichern(spiele, zeiten, erschienen, filter_, stand):
                 je_kategorie[k].append(zeiten[a][0])
     kopf = {"stand": stand, "kategorien": list(KATEGORIEN),
             "kategorie_minuten": [round(statistics.median(w)) if w else 0 for w in je_kategorie]}
-    felder = ["id", "name", "preis", "normalpreis", "positiv", "rezensionen", "minuten", "stichprobe", "jahr", "kategorien"]
+    felder = ["id", "name", "preis", "normalpreis", "positiv", "rezensionen", "minuten", "stichprobe", "jahr", "gemessen", "kategorien"]
 
     def datei(name, felder, zeilen):
         text = json.dumps({**kopf, "felder": felder}, ensure_ascii=False)[:-1]
@@ -344,8 +344,12 @@ def speichern(spiele, zeiten, erschienen, filter_, stand):
     def jahr(a):
         return date.fromtimestamp(erschienen[a][1]).year if erschienen[a][1] else 0
 
+    def gemessen(a):
+        """Tag der letzten Abfrage der Spielzeit, gezählt ab 1.1.1970, 0 ohne Abfrage."""
+        return (date.fromisoformat(zeiten[a][2]) - date(1970, 1, 1)).days if a in zeiten else 0
+
     # Stichprobe -1: Spielzeit wurde noch nicht abgefragt
-    alle = [[a, *g[:5], *zeiten.get(a, [0, -1])[:2], jahr(a), *g[5:]] for a, g in spiele.items()]
+    alle = [[a, *g[:5], *zeiten.get(a, [0, -1])[:2], jahr(a), gemessen(a), *g[5:]] for a, g in spiele.items()]
     alle.sort(key=lambda z: -z[5])
     datei("spiele-1.json", felder + ["cover"], alle[:ERSTER_TEIL])
     datei("spiele-2.json", felder, [z[:-1] for z in alle[ERSTER_TEIL:]])
@@ -382,6 +386,7 @@ def main():
     zeiten = {int(a): z for a, z in json.loads(ZEITEN.read_text()).items()} if ZEITEN.exists() else {}
 
     spiele, erschienen, filter_ = katalog()
+    stand = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%dT%H:%M")  # so alt sind Preise und Bewertungen
     messbar = [a for a, g in spiele.items() if g[4] >= MIN_REZENSIONEN]
     fehlend = sorted((a for a in messbar if a not in zeiten), key=lambda a: -spiele[a][4])
     fehlend.sort(key=lambda a: not neu_dabei(spiele[a], erschienen[a][1]))  # neue lohnende Spiele zuerst
@@ -420,7 +425,7 @@ def main():
                 break
     offen = sum(a not in zeiten for a in messbar)
     print(f"{fertig} Spielzeiten geholt, {fehler} Fehler, {offen} noch offen")
-    speichern(spiele, zeiten, erschienen, filter_, heute.isoformat())
+    speichern(spiele, zeiten, erschienen, filter_, stand)
 
     if "GITHUB_OUTPUT" in os.environ:  # sagt dem Ablauf, ob noch ein Lauf nötig ist
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
