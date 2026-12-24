@@ -19,7 +19,7 @@ const BILDER = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/ap
 const PREISE = [['', 'Alle Preise'], ['0', 'Kostenlos'], ['500', 'Bis 5 €'], ['1000', 'Bis 10 €'], ['2000', 'Bis 20 €'], ['4000', 'Bis 40 €']];
 const SEITE = 25;
 
-let alle = [], kategorien = [], jetzt = null, fertig = false, zeigen = SEITE, markiert = -1, preis = '', kategorie = -1;
+let alle = [], kategorien = [], typisch = [], jetzt = null, fertig = false, zeigen = SEITE, markiert = -1, preis = '', kategorie = -1;
 
 // g: id, name, preis, normalpreis, positiv, rezensionen, minuten, stichprobe, kategorien, cover
 const proEuro = (g, p = g.preis) => g.minuten && p ? g.minuten / 60 / (p / 100) : 0;
@@ -31,11 +31,20 @@ const urteil = (g, p = g.preis) => !g.minuten ? folgt(g) ? 'Spielzeit folgt' : '
 const shop = g => 'https://store.steampowered.com/app/' + Number(g.id) + '/';
 const stufen = s => el('span', { className: 'stufen', ariaHidden: 'true' }, ...URTEILE.map((_, i) => el('i', { className: i < 5 - s ? 'an' : '' })));
 
+// Bildnamen der selteneren Spiele liegen in 100 kleinen Dateien und werden nur bei Bedarf geladen
+const namen = {};
+const covernamen = n => namen[n] ??= fetch(`cover/${n}.json`).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+
 function cover(g, sofort) {
   const a = el('a', { className: 'cover', href: shop(g), ariaLabel: g.name + ' auf Steam ansehen', style: '--ton:' + TOENE[Math.floor(g.id / 10) % 8] }, el('span', { ariaHidden: 'true' }, g.name));
   const b = el('img', { alt: '', loading: sofort ? 'eager' : 'lazy', decoding: 'async', referrerPolicy: 'no-referrer', width: 460, height: 215 });
-  b.onerror = () => b.remove(); // dann bleibt das farbige Feld mit dem Namen
-  b.src = BILDER + Number(g.id) + '/' + (/^[\w./-]+$/.test(g.cover || '') ? g.cover : 'header.jpg');
+  const quelle = name => BILDER + Number(g.id) + '/' + (/^[\w./-]+$/.test(name || '') ? name : 'header.jpg');
+  b.onerror = async () => {
+    b.onerror = () => b.remove(); // dann bleibt das farbige Feld mit dem Namen
+    if (g.cover === undefined) g.cover = (await covernamen(g.id % 100))[g.id] || '';
+    g.cover ? b.src = quelle(g.cover) : b.remove();
+  };
+  b.src = quelle(g.cover);
   a.append(b);
   return a;
 }
@@ -66,7 +75,7 @@ function schild() {
   $('name').textContent = g.name;
   $('rabatt').hidden = !r;
   $('rabatt').textContent = r ? minus(g) : '';
-  $('arten').textContent = (g.kategorien || []).map(i => kategorien[i]).filter(Boolean).slice(0, 4).join(', ');
+  $('arten').textContent = (g.kategorien || []).slice(0, 3).map(i => kategorien[i] + (typisch[i] ? ` (typisch ${std(typisch[i])})` : '')).join(', ');
   $('vor').textContent = !g.minuten ? 'Noch kein Urteil' : p ? '1 € bringt dir' : 'Kostet nichts, bringt dir';
   $('zahl').textContent = !g.minuten ? '?' : p ? num(v) : nf(g.minuten / 60, g.minuten < 600 ? 1 : 0);
   $('statt').textContent = mein != null ? 'Steam: ' + eur(g.preis) : r ? 'statt ' + eur(g.normalpreis) : '';
@@ -104,8 +113,6 @@ function regal() {
     el('span', {}, el('span', { className: 'v' }, el('b', {}, num(proEuro(g))), 'Std. pro Euro'), el('span', { className: 'p' }, el('s', {}, eur(g.normalpreis)), el('b', {}, eur(g.preis))))))));
 }
 
-const mitte = a => { a.sort((x, y) => x - y); const n = a.length >> 1; return a.length % 2 ? a[n] : (a[n - 1] + a[n]) / 2; };
-
 function liste() {
   const min = +$('min').value, viele = +$('viele').value, s = $('sort').value, gratis = preis === '0';
   const inArt = g => kategorie < 0 || g.kategorien?.includes(kategorie);
@@ -113,12 +120,8 @@ function liste() {
     && (preis === '' || (gratis ? !g.preis : g.preis && g.preis <= +preis)) && (!$('nurrabatt').checked || rabatt(g)) && (g.minuten || $('ohne').checked));
   const wert = { v: g => gratis ? g.minuten : proEuro(g), o: g => gratis ? g.minuten : proEuro(g, g.normalpreis), d: rabatt, c: g => g.rezensionen, t: g => g.minuten, p: g => -g.preis }[s];
   a.sort((x, y) => wert(y) - wert(x) || y.rezensionen - x.rezensionen);
-  // Zum Einordnen: typische Spielzeit der Kategorie, unabhängig von den übrigen Filtern
   $('typisch').textContent = '';
-  if (kategorie >= 0) {
-    const art = alle.filter(g => g.minuten && inArt(g)).map(g => g.minuten), ges = alle.filter(g => g.minuten).map(g => g.minuten);
-    if (art.length) $('typisch').append(`Typische Spielzeit in „${kategorien[kategorie]}“: `, el('b', {}, std(mitte(art))), `, bei allen Spielen: ${std(mitte(ges))}`);
-  }
+  if (typisch[kategorie]) $('typisch').append(`Typische Spielzeit in „${kategorien[kategorie]}“: `, el('b', {}, std(typisch[kategorie])));
   $('anzahl').textContent = a.length ? nf(a.length) + (a.length === 1 ? ' Spiel' : ' Spiele') : 'Kein Spiel passt zu diesen Filtern.';
   const td = (l, ...x) => { const t = el('td', {}, ...x); t.dataset.l = l; return t; };
   $('zeilen').replaceChildren(...a.slice(0, zeigen).map(g => {
@@ -185,6 +188,7 @@ async function lade(datei) {
     $('stand').textContent = 'Stand: ' + j.stand.split('-').reverse().join('.') + '.';
     if (j.kategorien?.length) {
       kategorien = j.kategorien;
+      typisch = j.kategorie_minuten || [];
       $('kategorien').hidden = false;
       knoepfe($('kategorien').lastElementChild, [[-1, 'Alle'], ...kategorien.map((k, i) => [i, k])], kategorie, w => { kategorie = w; });
     }
