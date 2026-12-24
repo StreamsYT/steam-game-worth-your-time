@@ -21,15 +21,28 @@ const SEITE = 25;
 const SCHNELL = ['Einzelspieler', 'Mehrspieler', 'Koop', 'Action', 'Abenteuer', 'Rollenspiel', 'Strategie', 'Simulation', 'Roguelike', 'Shooter', 'Survival', 'Horror', 'Rätsel', 'Open World'];
 
 let alle = [], kategorien = [], typisch = [], jetzt = null, fertig = false, zeigen = SEITE, markiert = -1, preis = '', gruppen = [], tags = [];
+const raus = new Set(); // ausgeschlossene Kategorien
 const gewaehlt = new Set(); // ausgewählte Kategorien, ein Spiel muss zu allen passen
 
-// g: id, name, preis, normalpreis, positiv, rezensionen, minuten, stichprobe, kategorien, cover
+// g: id, name, preis, normalpreis, positiv, rezensionen, minuten, stichprobe, jahr, kategorien, cover
 const proEuro = (g, p = g.preis) => g.minuten && p ? g.minuten / 60 / (p / 100) : 0;
 const rabatt = g => g.normalpreis > g.preis ? Math.min(g.preis ? 99 : 100, Math.round(100 * (1 - g.preis / g.normalpreis))) : 0;
 const minus = g => '−' + rabatt(g) + ' %';
 const stufe = (g, p = g.preis) => Math.min(4, GRENZEN.findIndex(x => 1 / proEuro(g, p) <= x) + (g.positiv < 40 ? 2 : g.positiv < 70 ? 1 : 0));
 const folgt = g => g.stichprobe < 0 && g.rezensionen >= 30;
 const urteil = (g, p = g.preis) => !g.minuten ? folgt(g) ? 'Spielzeit folgt' : 'Zu wenig Daten' : p ? URTEILE[stufe(g, p)] : 'Kostenlos';
+// Von-bis-Felder der erweiterten Suche: Kürzel, Name, Einheit, Wert (null = keine Angabe, passt dann nie)
+const FELDER = [
+  ['preis', 'Preis jetzt', '€', g => g.preis / 100],
+  ['original', 'Originalpreis', '€', g => g.normalpreis / 100],
+  ['rabatt', 'Rabatt', '%', g => rabatt(g)],
+  ['stunden', 'Stunden pro Euro jetzt', '', g => proEuro(g) || null],
+  ['stunden0', 'Stunden pro Euro ohne Rabatt', '', g => proEuro(g, g.normalpreis) || null],
+  ['spielzeit', 'Spielzeit', 'Std.', g => g.minuten ? g.minuten / 60 : null],
+  ['positiv', 'Positiv bewertet', '%', g => g.rezensionen ? g.positiv : null],
+  ['rezensionen', 'Rezensionen', '', g => g.rezensionen],
+  ['jahr', 'Erscheinungsjahr', '', g => g.jahr || null],
+];
 const shop = g => 'https://store.steampowered.com/app/' + Number(g.id) + '/';
 const stufen = s => el('span', { className: 'stufen', ariaHidden: 'true' }, ...URTEILE.map((_, i) => el('i', { className: i < 5 - s ? 'an' : '' })));
 
@@ -95,6 +108,7 @@ function schild() {
     + (p && g.positiv < 70 ? ' Schwache Bewertungen drücken das Urteil.' : '');
   $('zeit').textContent = g.minuten ? std(g.minuten) : 'unbekannt';
   $('positiv').textContent = g.rezensionen ? g.positiv + ' % von ' + nf(g.rezensionen) : 'keine Bewertungen';
+  $('jahr').textContent = g.jahr || 'unbekannt';
   $('shop').href = shop(g);
   $('code').setAttribute('d', strichcode(g.id));
 }
@@ -117,11 +131,14 @@ function regal() {
 
 function liste() {
   const min = +$('min').value, viele = +$('viele').value, s = $('sort').value, gratis = preis === '0';
-  const auswahl = [...gewaehlt], laedt = auswahl.some(t => !t.passt), imFilter = laedt ? [] : auswahl.length ? alle.filter(g => auswahl.every(t => t.passt(g))) : alle;
-  const a = imFilter.filter(g => g.rezensionen >= viele && (!min || g.rezensionen && g.positiv >= min)
-    && (preis === '' || (gratis ? !g.preis : g.preis && g.preis <= +preis)) && (!$('nurrabatt').checked || rabatt(g)) && (g.minuten || $('ohne').checked));
-  const wert = { v: g => gratis ? g.minuten : proEuro(g), o: g => gratis ? g.minuten : proEuro(g, g.normalpreis), d: rabatt, c: g => g.rezensionen, t: g => g.minuten, p: g => -g.preis }[s];
-  a.sort((x, y) => wert(y) - wert(x) || y.rezensionen - x.rezensionen);
+  const erw = erweitert(), ersetzt = i => erw.grenzen.some(x => x.id === i);
+  for (const [i, ...felder] of [['min', 'positiv'], ['viele', 'rezensionen']]) $(i).disabled = felder.some(ersetzt); // genauere Angabe geht vor
+  for (const b of $('preise').querySelectorAll('button')) b.disabled = ersetzt('preis');
+  const auswahl = [...gewaehlt], laedt = [...auswahl, ...raus].some(t => !t.passt), imFilter = laedt ? [] : auswahl.length ? alle.filter(g => auswahl.every(t => t.passt(g))) : alle;
+  const a = imFilter.filter(g => ($('viele').disabled || g.rezensionen >= viele) && ($('min').disabled || !min || g.rezensionen && g.positiv >= min)
+    && (ersetzt('preis') || preis === '' || (gratis ? !g.preis : g.preis && g.preis <= +preis)) && (!$('nurrabatt').checked || rabatt(g)) && (g.minuten || $('ohne').checked || erw.urteile.has('Zu wenig Daten') || erw.urteile.has('Spielzeit folgt')) && erw.passt(g));
+  const wert = { v: g => gratis ? g.minuten : proEuro(g), o: g => gratis ? g.minuten : proEuro(g, g.normalpreis), d: rabatt, c: g => g.rezensionen, t: g => g.minuten, p: g => -g.preis, pt: g => g.preis, b: g => g.rezensionen ? g.positiv : -1, j: g => g.jahr || 0, tk: g => g.minuten ? -g.minuten : -Infinity }[s];
+  a.sort((x, y) => (wert(y) > wert(x)) - (wert(y) < wert(x)) || y.rezensionen - x.rezensionen);
   $('typisch').textContent = '';
   const zeiten = auswahl.length ? imFilter.filter(g => g.minuten).map(g => g.minuten).sort((x, y) => x - y) : [];
   if (zeiten.length > 4) $('typisch').append(`Typische Spielzeit in „${auswahl.map(t => t.name).join(' + ')}“: `, el('b', {}, std(zeiten[zeiten.length >> 1])));
@@ -130,7 +147,7 @@ function liste() {
   $('zeilen').replaceChildren(...a.slice(0, zeigen).map(g => {
     const v = proEuro(g), r = rabatt(g);
     return el('tr', {},
-      el('th', { scope: 'row' }, el('span', { className: 'spiel' }, cover(g), el('button', { onclick: () => waehle(g, true) }, g.name))),
+      el('th', { scope: 'row' }, el('span', { className: 'spiel' }, cover(g), el('button', { onclick: () => waehle(g, true) }, g.name, g.jahr ? el('small', {}, String(g.jahr)) : ''))),
       td('Preis', el('b', {}, eur(g.preis)), r ? el('small', {}, el('s', {}, eur(g.normalpreis)), ' ', el('b', {}, minus(g))) : ''),
       td('Spielzeit', g.minuten ? std(g.minuten) : '–'),
       td('Positiv', g.rezensionen ? g.positiv + ' %' : '–'),
@@ -153,7 +170,10 @@ async function schalte(t) {
   if (!gewaehlt.delete(t)) gewaehlt.add(t);
   zeigeKategorien();
   neu();
-  if (gewaehlt.has(t) && !t.passt) {
+  if (gewaehlt.has(t)) await ladeKategorie(t, gewaehlt);
+}
+async function ladeKategorie(t, menge) {
+  if (!t.passt) {
     try {
       const r = await fetch(`tag/${t.datei}.json`);
       if (!r.ok) throw new Error(r.status);
@@ -161,8 +181,9 @@ async function schalte(t) {
       const ids = new Set((await r.json()).map(d => id += d)); // gespeichert sind nur die Abstände
       t.passt = g => ids.has(g.id);
     } catch {
-      gewaehlt.delete(t);
+      menge.delete(t);
       zeigeKategorien();
+      zeigeRaus();
       neu();
       $('anzahl').textContent = `„${t.name}“ konnte nicht geladen werden. Versuch es bitte noch einmal.`;
       return;
@@ -184,6 +205,67 @@ function zeigeKategorien() {
   if (fokus) [...$(imFeld ? 'tagliste' : 'schnell').querySelectorAll('button')].find(b => b.firstChild.data === fokus)?.focus({ preventScroll: true });
 }
 $('tagsuche').oninput = zeigeKategorien;
+
+// Erweiterte Suche
+const zahl = s => { // "1.000", "14,99" und "14.99" verstehen
+  s = s.trim();
+  if (!s) return null;
+  const x = Number(s.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+  return Number.isFinite(x) && x >= 0 ? x : NaN;
+};
+function erweitert() {
+  const grenzen = [];
+  for (const [id, , , wert] of FELDER) {
+    const [von, bis] = ['von', 'bis'].map(r => {
+      const f = $(id + r), x = zahl(f.value);
+      f.setAttribute('aria-invalid', String(Number.isNaN(x)));
+      return Number.isNaN(x) ? null : x;
+    });
+    if (von != null || bis != null) grenzen.push({ id, passt: g => { const x = wert(g); return x != null && (von == null || x >= von) && (bis == null || x <= bis); } });
+  }
+  const urteile = new Set([...$('urteile').querySelectorAll('[aria-pressed=true]')].map(b => b.dataset.wert)), name = norm($('namefilter').value);
+  const n = grenzen.length + (urteile.size > 0) + !!name + raus.size;
+  $('aktiv').textContent = n ? ` (${n} aktiv)` : '';
+  return { grenzen, urteile, passt: g => grenzen.every(x => x.passt(g)) && (!urteile.size || urteile.has(urteil(g)))
+    && (!name || (g.q ??= norm(g.name)).includes(name)) && ![...raus].some(t => t.passt(g)) };
+}
+function zeigeRaus() {
+  $('rausliste').replaceChildren(...[...raus].map(t => el('button', { type: 'button', ariaLabel: t.name + ' nicht mehr ausschließen', onclick: () => { raus.delete(t); zeigeRaus(); neu(); } }, t.name + ' ×')));
+}
+let warten;
+const gleich = () => { clearTimeout(warten); warten = setTimeout(neu, 250); };
+$('felder').replaceChildren(...FELDER.map(([id, name, einheit]) => el('fieldset', { id: 'feld-' + id }, el('legend', {}, name + (einheit ? ` in ${einheit}` : '')),
+  ...['von', 'bis'].map(r => el('input', { id: id + r, inputMode: 'decimal', autocomplete: 'off', placeholder: r, ariaLabel: `${name} ${r}`, oninput: gleich })))));
+$('urteile').replaceChildren(...[...URTEILE, 'Kostenlos', 'Zu wenig Daten', 'Spielzeit folgt'].map(u => el('button', { type: 'button', ariaPressed: 'false', 'data-wert': u, onclick: e => {
+  const b = e.currentTarget;
+  b.ariaPressed = String(b.ariaPressed !== 'true');
+  neu();
+} }, u)));
+$('namefilter').oninput = gleich;
+$('rausfeld').onchange = async () => {
+  const t = tags.find(t => t.name.toLowerCase() === $('rausfeld').value.trim().toLowerCase());
+  if (!t) return;
+  $('rausfeld').value = '';
+  raus.add(t);
+  zeigeRaus();
+  neu();
+  await ladeKategorie(t, raus);
+};
+const VORGABE = Object.fromEntries(['min', 'viele', 'sort'].map(i => [i, $(i).value]));
+$('zurueck').onclick = () => {
+  for (const f of $('erweitert').querySelectorAll('input')) f.value = '';
+  for (const b of $('urteile').children) b.ariaPressed = 'false';
+  raus.clear();
+  gewaehlt.clear();
+  for (const [i, w] of Object.entries(VORGABE)) $(i).value = w;
+  $('nurrabatt').checked = $('ohne').checked = false;
+  preis = '';
+  [...$('preise').lastElementChild.children].forEach((b, i) => { b.ariaPressed = String(!i); });
+  zeigeRaus();
+  zeigeKategorien();
+  neu();
+};
+
 async function ladeKategorien() {
   try {
     const r = await fetch('tag/liste.json', { cache: 'no-cache' });
@@ -197,6 +279,7 @@ async function ladeKategorien() {
   }
   $('kategorien').hidden = !tags.length;
   zeigeKategorien();
+  $('tagnamen').replaceChildren(...tags.map(t => el('option', { value: t.name })));
 }
 
 function neu() { zeigen = SEITE; liste(); }
@@ -250,6 +333,7 @@ async function lade(datei) {
     return;
   }
   ladeKategorien();
+  $('feld-jahr').hidden = !alle[0].jahr;
   waehle(alle.find(g => g.id === 1091500) || alle[0]);
   regal();
   liste();

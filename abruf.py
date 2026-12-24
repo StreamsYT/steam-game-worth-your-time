@@ -48,7 +48,7 @@ MIN_TAG_ANTEIL = 0.3     # Tags mit weniger als 30 % der Stimmen des drittstärk
 MIN_TAG_ANTEIL_FILTER = 0.1  # dasselbe für den Filter mit allen Steam-Kategorien
 MIN_SPIELE_JE_TAG = 5    # seltenere Tags erscheinen nicht im Filter
 COVER_TEILE = 100
-GRUPPEN = ["Spielmodus", "Genre", "Thema und Stil", "Funktionen und Controller"]
+GRUPPEN = ["Spielmodus", "Genre", "Thema und Stil", "Funktionen und Controller", "Plattform und Sprache"]
 GENRES = set("""Strategie|Action|Abenteuer|Rollenspiel|Indie|Gelegenheitsspiel|Simulation|Rennspiel|Sport|Plattformer
 Metroidvania|Bausimulation|Tower Defense|Hack and Slash|Survival|Ego-Shooter|Rätsel|3-Gewinnt|Kartenspiel|Horror|4X
 Echtzeitstrategie|Schleichspiel|Open World|Point-&-Click|Roguelike|MOBA|Dungeon Crawler|Psycho-Horror
@@ -184,11 +184,25 @@ def steam_kategorien():
     return namen, gruppe
 
 
+def plattformen(s):
+    """Plattformen und Sprachen eines Spiels als Namen für den Filter."""
+    p = s.get("platforms", {})
+    deck = p.get("steam_deck_compat_category", 0)  # 2 = spielbar, 3 = verifiziert
+    sprachen = {x["elanguage"]: x for x in s.get("supported_languages", []) if x.get("supported")}
+    deutsch = sprachen.get(1, {})  # 0 = Englisch, 1 = Deutsch
+    return [name for name, passt in {
+        "Windows": p.get("windows"), "Mac": p.get("mac"), "Linux": p.get("steamos_linux"),
+        "Steam Deck: verifiziert": deck == 3, "Steam Deck: mindestens spielbar": deck >= 2,
+        "Auf Deutsch": 1 in sprachen, "Deutsche Sprachausgabe": deutsch.get("full_audio"),
+        "Deutsche Untertitel": deutsch.get("subtitles"), "Auf Englisch": 0 in sprachen,
+    }.items() if passt]
+
+
 def katalog():
     """Alle erhältlichen Spiele im deutschen Shop, dazu Erscheinungsdatum und Steam-Kategorien.
 
     {id: [Name, Preis, Normalpreis, % positiv, Rezensionen, Kategorien, Cover]},
-    {id: Erscheinungsdatum als Unix-Zeit}, {Name der Steam-Kategorie: [ids]}
+    {id: (Datum der aktuellen Fassung, Datum der ersten) als Unix-Zeit}, {Name der Steam-Kategorie: [ids]}
     """
     def seite(start):
         return dienst("IStoreQueryService/Query/v1/", {
@@ -196,7 +210,8 @@ def katalog():
                       "filters": {"type_filters": {"include_games": True}}},
             "context": {"language": "german", "country_code": "DE"},
             "data_request": {"include_reviews": True, "include_release": True,
-                             "include_tag_count": 20, "include_assets": True}})
+                             "include_tag_count": 20, "include_assets": True,
+                             "include_platforms": True, "include_supported_languages": True}})
 
     erste = seite(0)
     gesamt = erste["metadata"]["total_matching_records"]
@@ -221,9 +236,17 @@ def katalog():
                 spiele[s["appid"]] = [s["name"], preis, normal,
                                       r.get("percent_positive", 0), r.get("review_count", 0),
                                       kategorien(s.get("tags")), cover(s)]
-                erschienen[s["appid"]] = s.get("release", {}).get("steam_release_date", 0)
+                daten = s.get("release", {})
+                fassung = daten.get("steam_release_date", 0)
+                # Jahr: erste Veröffentlichung, auch im Early Access oder vor Steam
+                erste_fassung = min((d for d in (fassung, daten.get("original_steam_release_date", 0),
+                                                 daten.get("original_release_date", 0)) if d > 10**8), default=0)
+                erschienen[s["appid"]] = (fassung, erste_fassung)
                 eigene = {("k", n) for liste in s.get("categories", {}).values() for n in liste}
                 eigene |= {("t", n) for n in tag_ids(s.get("tags"), MIN_TAG_ANTEIL_FILTER)}
+                for name in plattformen(s):
+                    gruppe[name] = 4
+                    filter_.setdefault(name, []).append(s["appid"])
                 modi = {namen[e] for e in eigene if e[0] == "k" and e in namen}
                 for name in modi | {namen[e] for e in eigene if e[0] == "t" and e in namen
                                     and gruppe[namen[e]] in (1, 2)}:
@@ -247,7 +270,7 @@ def faellig(messung, rezensionen, erschienen, heute):
     return tage / abstand
 
 
-def speichern(spiele, zeiten, filter_, stand):
+def speichern(spiele, zeiten, erschienen, filter_, stand):
     """Schreibt die Zustandsdatei und alle Dateien für die Webseite."""
     def kurz(x):
         return json.dumps(x, ensure_ascii=False, separators=(",", ":"))
@@ -260,14 +283,17 @@ def speichern(spiele, zeiten, filter_, stand):
                 je_kategorie[k].append(zeiten[a][0])
     kopf = {"stand": stand, "kategorien": list(KATEGORIEN),
             "kategorie_minuten": [round(statistics.median(w)) if w else 0 for w in je_kategorie]}
-    felder = ["id", "name", "preis", "normalpreis", "positiv", "rezensionen", "minuten", "stichprobe", "kategorien"]
+    felder = ["id", "name", "preis", "normalpreis", "positiv", "rezensionen", "minuten", "stichprobe", "jahr", "kategorien"]
 
     def datei(name, felder, zeilen):
         text = json.dumps({**kopf, "felder": felder}, ensure_ascii=False)[:-1]
         (DATEN / name).write_text(text + ', "spiele": [\n' + ",\n".join(map(kurz, zeilen)) + "\n]}\n", encoding="utf-8")
 
+    def jahr(a):
+        return date.fromtimestamp(erschienen[a][1]).year if erschienen[a][1] else 0
+
     # Stichprobe -1: Spielzeit wurde noch nicht abgefragt
-    alle = [[a, *g[:5], *zeiten.get(a, [0, -1])[:2], *g[5:]] for a, g in spiele.items()]
+    alle = [[a, *g[:5], *zeiten.get(a, [0, -1])[:2], jahr(a), *g[5:]] for a, g in spiele.items()]
     alle.sort(key=lambda z: -z[5])
     datei("spiele-1.json", felder + ["cover"], alle[:ERSTER_TEIL])
     datei("spiele-2.json", felder, [z[:-1] for z in alle[ERSTER_TEIL:]])
@@ -301,12 +327,12 @@ def main():
     spiele, erschienen, filter_ = katalog()
     messbar = [a for a, g in spiele.items() if g[4] >= MIN_REZENSIONEN]
     fehlend = sorted((a for a in messbar if a not in zeiten), key=lambda a: -spiele[a][4])
-    rang = {a: faellig(zeiten[a], spiele[a][4], erschienen[a], heute) for a in messbar if a in zeiten}
+    rang = {a: faellig(zeiten[a], spiele[a][4], erschienen[a][0], heute) for a in messbar if a in zeiten}
     veraltet = sorted((a for a in rang if rang[a] >= 1), key=lambda a: -rang[a])
     dran = fehlend + veraltet
     ende = time.monotonic() + minuten * 60
     for grenze, abstand in ABSTAENDE:
-        n = sum((heute - date.fromtimestamp(erschienen[a])).days <= grenze for a in messbar)
+        n = sum((heute - date.fromtimestamp(erschienen[a][0])).days <= grenze for a in messbar)
         print(f"  bis {grenze} Tage alt: {n} Spiele, Abstand {abstand} Tage")
     print(f"{len(messbar)} Spiele mit genug Rezensionen, {len(fehlend)} ohne Spielzeit, {len(veraltet)} veraltet", flush=True)
 
@@ -335,7 +361,7 @@ def main():
                 break
     offen = sum(a not in zeiten for a in messbar)
     print(f"{fertig} Spielzeiten geholt, {fehler} Fehler, {offen} noch offen")
-    speichern(spiele, zeiten, filter_, heute.isoformat())
+    speichern(spiele, zeiten, erschienen, filter_, heute.isoformat())
 
     if "GITHUB_OUTPUT" in os.environ:  # sagt dem Ablauf, ob noch ein Lauf nötig ist
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:

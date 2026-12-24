@@ -78,12 +78,18 @@ dl{display:flex;flex-wrap:wrap;gap:14px 32px}dt{color:var(--leise);font-size:15p
 .gruppe button,#filter select{min-height:46px;padding:0 14px;border:2px solid var(--rand);border-radius:6px;background:var(--karte);font-size:17px;font-weight:600}
 .gruppe button[aria-pressed=true]{background:var(--gelb);border-color:var(--gelb);color:var(--tinte)}
 #kategorien{flex:1 1 100%;grid-template-columns:minmax(0,1fr);gap:8px}#kategorien .leise{font-weight:400}
-#alletags{display:block;font-size:17px}#alletags summary{display:inline-block;padding:9px 0;cursor:pointer;color:var(--gelb)}#alletags summary::before{content:'+ '}#alletags[open] summary::before{content:'− '}
+#alletags,#erweitert{display:block;font-size:17px}#erweitert summary{font-weight:600}:is(#alletags,#erweitert) summary{display:inline-block;padding:9px 0;cursor:pointer;color:var(--gelb)}details summary::before{content:'+ '}details[open] summary::before{content:'− '}
 #tagsuche{display:block;width:100%;max-width:420px;height:48px;padding:0 14px;border:2px solid var(--rand);border-radius:6px;background:var(--karte)}
 #tagliste{display:grid;gap:22px;max-height:min(520px,70vh);overflow-y:auto;margin-top:14px;padding:18px;border-radius:6px;background:var(--tief)}#tagliste h3{margin-bottom:10px}#tagliste>div>div{display:flex;flex-wrap:wrap;gap:8px}
 #tagliste button{font-weight:400}#tagliste small{margin-left:8px;font-size:15px;opacity:.75}
 #filter label{display:grid;gap:4px;font-size:15px;font-weight:600}#filter select{font-weight:400}
 .haken{display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:14px}.haken label{display:inline-flex;align-items:center;gap:10px;min-height:44px}.haken input{width:22px;height:22px;margin:0;accent-color:var(--gelb)}
+.feldbox{display:grid;gap:22px;padding:clamp(16px,2.5vw,26px);border-radius:6px;background:var(--tief)}
+#felder{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:18px 24px}fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:0;margin:0;padding:0}legend{padding:0 0 4px;font-size:15px;font-weight:600}
+.feldbox input{width:100%;height:46px;padding:0 12px;border:2px solid var(--rand);border-radius:6px;background:var(--karte);font-weight:400}.feldbox input[aria-invalid=true]{border-color:var(--rotschrift)}
+.lang{display:grid;gap:4px;max-width:420px;font-size:15px;font-weight:600}.lang input{font-size:17px}#rausliste:not(:empty){margin-top:6px}
+#zurueck{justify-self:start;min-height:46px;padding:0 18px;border:2px solid var(--gelb);border-radius:6px;background:none;font-weight:600}
+#filter select:disabled,.gruppe button:disabled{opacity:.45;cursor:default}.spiel button small{display:block;font-size:15px;font-weight:400;color:var(--leise)}
 #typisch{margin:10px 0 0}#typisch b{color:var(--gelb)}#anzahl{margin:6px 0 20px}
 table{width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
 th,td{padding:8px 12px;text-align:right;border-bottom:1px solid var(--linie)}thead th{padding-block:10px;border-bottom:2px solid var(--rand)}
