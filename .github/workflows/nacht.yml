@@ -60,7 +60,7 @@ jobs:
         run: git -C daten checkout -- .
       - name: Neueste Fassung der Seite holen
         run: git pull -q origin main
-      - run: cp daten/spiele-*.json seite/
+      - run: cp -r daten/spiele-*.json daten/cover seite/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

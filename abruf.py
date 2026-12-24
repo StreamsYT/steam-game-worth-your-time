@@ -35,6 +35,15 @@ MINUTEN_PRO_LAUF = 110
 ABFRAGEN_PRO_SEKUNDE = 6
 PARALLEL = 8
 ERSTER_TEIL = 5000       # so viele Spiele lädt die Webseite sofort, den Rest danach
+# Kategorien der Webseite und die Steam-Tags, die dazu zählen
+KATEGORIEN = {
+    "Action": [19], "Abenteuer": [21], "Rollenspiel": [122], "Strategie": [9], "Simulation": [599],
+    "Shooter": [1774, 1663], "Aufbau & Management": [1643, 4328, 12472], "Survival": [1662],
+    "Open World": [1695], "Roguelike": [1716, 3959], "Rätsel": [1664], "Plattformer": [1625],
+    "Horror": [1667], "Sport": [701], "Rennspiel": [699], "MMO": [128, 1754], "Visual Novel": [3799], "Gelegenheitsspiel": [597],
+}
+MIN_TAG_ANTEIL = 0.3     # Tags mit weniger als 30 % der Stimmen des drittstärksten Tags zählen nicht
+COVER_TEILE = 100
 # ---------------------------------------------------------------------------
 
 ORDNER = pathlib.Path(__file__).resolve().parent
@@ -105,8 +114,25 @@ def spielzeit(appid, rezensionen):
     return median_ohne_ausreisser(werte) if len(werte) >= MIN_REZENSIONEN else (0, len(werte))
 
 
+def cover(s):
+    """Dateiname des Titelbilds, leer beim Standardnamen header.jpg."""
+    name = s.get("assets", {}).get("header", "").split("?")[0]
+    return "" if name == "header.jpg" else name
+
+
+def kategorien(tags):
+    """Nummern der passenden Kategorien, z. B. [0, 2]."""
+    if not tags:
+        return []
+    tags = sorted(tags, key=lambda t: -t.get("weight", 0))
+    # Maßstab ist der drittstärkste Tag, denn "Kostenlos spielbar" überragt oft alle anderen
+    grenze = tags[min(2, len(tags) - 1)].get("weight", 0) * MIN_TAG_ANTEIL
+    ids = [t["tagid"] for t in tags if t.get("weight", 0) >= grenze]
+    return [i for i, liste in enumerate(KATEGORIEN.values()) if set(ids).intersection(liste)]
+
+
 def katalog():
-    """Alle erhältlichen Spiele im deutschen Shop: {id: [Name, Preis, Normalpreis, % positiv, Rezensionen]}.
+    """Alle erhältlichen Spiele im deutschen Shop: {id: [Name, Preis, Normalpreis, % positiv, Rezensionen, Kategorien, Cover]}.
 
     Dazu {id: Erscheinungsdatum als Unix-Zeit}.
     """
@@ -115,7 +141,8 @@ def katalog():
             "query": {"start": start, "count": 1000, "sort": 2,
                       "filters": {"type_filters": {"include_games": True}}},
             "context": {"language": "german", "country_code": "DE"},
-            "data_request": {"include_reviews": True, "include_release": True}})
+            "data_request": {"include_reviews": True, "include_release": True,
+                             "include_tag_count": 20, "include_assets": True}})
 
     erste = seite(0)
     gesamt = erste["metadata"]["total_matching_records"]
@@ -136,7 +163,8 @@ def katalog():
                     continue  # in Deutschland nicht käuflich
                 r = s.get("reviews", {}).get("summary_filtered", {})
                 spiele[s["appid"]] = [s["name"], preis, normal,
-                                      r.get("percent_positive", 0), r.get("review_count", 0)]
+                                      r.get("percent_positive", 0), r.get("review_count", 0),
+                                      kategorien(s.get("tags")), cover(s)]
                 erschienen[s["appid"]] = s.get("release", {}).get("steam_release_date", 0)
     print(f"{gelesen} von {gesamt} Einträgen gelesen, {len(spiele)} erhältliche Spiele", flush=True)
     if gelesen < gesamt * 0.95:
@@ -159,18 +187,36 @@ def faellig(messung, rezensionen, erschienen, heute):
 
 def speichern(spiele, zeiten, stand):
     """Schreibt die Zustandsdatei und die beiden Dateien für die Webseite."""
-    def datei(name, zeilen):
-        kopf = {"stand": stand, "felder": ["id", "name", "preis", "normalpreis", "positiv",
-                                           "rezensionen", "minuten", "stichprobe"]}
-        text = json.dumps(kopf, ensure_ascii=False)[:-1] + ', "spiele": [\n' + ",\n".join(
-            json.dumps(z, ensure_ascii=False, separators=(",", ":")) for z in zeilen) + "\n]}\n"
-        (DATEN / name).write_text(text, encoding="utf-8")
+    def kurz(x):
+        return json.dumps(x, ensure_ascii=False, separators=(",", ":"))
+
+    # Typische Spielzeit je Kategorie: Median über alle Spiele mit Spielzeit
+    je_kategorie = [[] for _ in KATEGORIEN]
+    for a, g in spiele.items():
+        if zeiten.get(a, [0])[0]:
+            for k in g[5]:
+                je_kategorie[k].append(zeiten[a][0])
+    kopf = {"stand": stand, "kategorien": list(KATEGORIEN),
+            "kategorie_minuten": [round(statistics.median(w)) if w else 0 for w in je_kategorie]}
+    felder = ["id", "name", "preis", "normalpreis", "positiv", "rezensionen", "minuten", "stichprobe", "kategorien"]
+
+    def datei(name, felder, zeilen):
+        text = json.dumps({**kopf, "felder": felder}, ensure_ascii=False)[:-1]
+        (DATEN / name).write_text(text + ', "spiele": [\n' + ",\n".join(map(kurz, zeilen)) + "\n]}\n", encoding="utf-8")
 
     # Stichprobe -1: Spielzeit wurde noch nicht abgefragt
-    alle = [[a, *g, *zeiten.get(a, [0, -1])[:2]] for a, g in spiele.items()]
+    alle = [[a, *g[:5], *zeiten.get(a, [0, -1])[:2], *g[5:]] for a, g in spiele.items()]
     alle.sort(key=lambda z: -z[5])
-    datei("spiele-1.json", alle[:ERSTER_TEIL])
-    datei("spiele-2.json", alle[ERSTER_TEIL:])
+    datei("spiele-1.json", felder + ["cover"], alle[:ERSTER_TEIL])
+    datei("spiele-2.json", felder, [z[:-1] for z in alle[ERSTER_TEIL:]])
+    # Titelbilder der übrigen Spiele aufgeteilt nach id % 100, sonst wird spiele-2.json doppelt so groß
+    (DATEN / "cover").mkdir(exist_ok=True)
+    teile = [{} for _ in range(COVER_TEILE)]
+    for z in alle[ERSTER_TEIL:]:
+        if z[-1]:
+            teile[z[0] % COVER_TEILE][z[0]] = z[-1]
+    for i, teil in enumerate(teile):
+        (DATEN / "cover" / f"{i}.json").write_text(kurz(teil))
     ZEITEN.write_text("{\n" + ",\n".join(f'"{a}":{json.dumps(z)}' for a, z in zeiten.items()) + "\n}\n")
 
 
