@@ -7,10 +7,12 @@ Es werden nur Spielzeiten verarbeitet, keine Namen oder IDs von Spielern gespeic
 
 Aufruf: python3 abruf.py [Minuten für Spielzeiten]
 """
+import hashlib
 import itertools
 import json
 import os
 import pathlib
+import shutil
 import statistics
 import sys
 import threading
@@ -43,7 +45,30 @@ KATEGORIEN = {
     "Horror": [1667], "Sport": [701], "Rennspiel": [699], "MMO": [128, 1754], "Visual Novel": [3799], "Gelegenheitsspiel": [597],
 }
 MIN_TAG_ANTEIL = 0.3     # Tags mit weniger als 30 % der Stimmen des drittstärksten Tags zählen nicht
+MIN_TAG_ANTEIL_FILTER = 0.1  # dasselbe für den Filter mit allen Steam-Kategorien
+MIN_SPIELE_JE_TAG = 5    # seltenere Tags erscheinen nicht im Filter
 COVER_TEILE = 100
+GRUPPEN = ["Spielmodus", "Genre", "Thema und Stil", "Funktionen und Controller"]
+GENRES = set("""Strategie|Action|Abenteuer|Rollenspiel|Indie|Gelegenheitsspiel|Simulation|Rennspiel|Sport|Plattformer
+Metroidvania|Bausimulation|Tower Defense|Hack and Slash|Survival|Ego-Shooter|Rätsel|3-Gewinnt|Kartenspiel|Horror|4X
+Echtzeitstrategie|Schleichspiel|Open World|Point-&-Click|Roguelike|MOBA|Dungeon Crawler|Psycho-Horror
+Action-Echtzeitstrategie|Sokoban|Wimmelbilder|Rundenbasierte Strategie|Kampfspiel|Rhythmus|MMORPG|Brettspiel|Arcade
+Shooter|Sidescroller|Visual Novel|Sandbox|Echtzeittaktik|Third-Person-Shooter|Präzisionsplattformer|Rail Shooter
+Charakterbasiertes Actionspiel|Roguelite|Survival-Horror|Kampfrennspiel|Action-Abenteuer|Beat ’em up
+Action-Rollenspiel|Shoot ’em up|Städtebausimulation|Globalstrategie|JRPG|CRPG|Choose Your Own Adventure|Farm-Spiel
+Vogelperspektive-Shooter|Kriegsspiel|Wirtschaftssimulation|2D-Kampfspiel|Twin-Stick-Shooter|Göttersimulation
+2D-Plattformer|3D-Plattformer|Rätsel-Plattformer|Arena-Shooter|Sammelmarathon|Kugelhagel|Laufsimulation|3D Fighter
+Flipper|Partyspiel|Runner|Immersive Simulation|Sammelkartenspiel|Dating-Simulation|Lebenssimulation|Quiz
+Gruppenbasiertes Rollenspiel|Interaktive Erzählung|Management|Solitär|Rundenbasierte Taktik|Weltraumsimulation
+Strategie-Rollenspiel|Gesellschaftsspiel|Taktisches Rollenspiel|Wortspiel|Politiksimulation|Soulslike|Otome
+Deckbuilding|Mahjong|Jobsimulation|Falling Blocks|Combat Flight Simulator|Action-Roguelike|Schienen-Shooter
+Landwirtschaftssimulation|Ladensimulation|Battle Royale|Rätsel-Dungeon|Siedlungssimulation|Automation|Musou
+Looter-Shooter|Clicker|Traditionelles Roguelike|Inkrementell|Idler|Helden-Shooter|Bullet Heaven|Soziale Deduktion
+Escape Game|Kartenkampfspiel|Kreaturensammler|Boomer-Shooter|Auto Battler|Roguelike-Deckbuilding
+Ausbruchssimulation|Fahrzeugsimulation|Medizinische Simulation|Open-World-Survival-Craft|Extraction-Shooter
+Hobbysimulation""".replace("\n", "|").split("|"))
+# Steam liefert für diese Einträge noch keinen deutschen Namen
+FEHLENDE_NAMEN = {80: "Im eigenen Tempo spielbar", 81: "Ohne Sehen spielbar", 82: "Kontrasteinstellungen"}
 # ---------------------------------------------------------------------------
 
 ORDNER = pathlib.Path(__file__).resolve().parent
@@ -120,21 +145,50 @@ def cover(s):
     return "" if name == "header.jpg" else name
 
 
-def kategorien(tags):
-    """Nummern der passenden Kategorien, z. B. [0, 2]."""
+def tag_ids(tags, anteil):
+    """Tags mit genug Stimmen, wichtigste zuerst.
+
+    Maßstab ist der drittstärkste Tag, denn "Kostenlos spielbar" überragt oft alle anderen.
+    """
     if not tags:
         return []
     tags = sorted(tags, key=lambda t: -t.get("weight", 0))
-    # Maßstab ist der drittstärkste Tag, denn "Kostenlos spielbar" überragt oft alle anderen
-    grenze = tags[min(2, len(tags) - 1)].get("weight", 0) * MIN_TAG_ANTEIL
-    ids = [t["tagid"] for t in tags if t.get("weight", 0) >= grenze]
-    return [i for i, liste in enumerate(KATEGORIEN.values()) if set(ids).intersection(liste)]
+    grenze = tags[min(2, len(tags) - 1)].get("weight", 0) * anteil
+    return [t["tagid"] for t in tags if t.get("weight", 0) >= grenze]
+
+
+def kategorien(tags):
+    """Nummern der passenden Hauptkategorien, wichtigste zuerst, z. B. [2, 0]."""
+    ids = tag_ids(tags, MIN_TAG_ANTEIL)
+    treffer = ((min((ids.index(t) for t in liste if t in ids), default=-1), i)
+               for i, liste in enumerate(KATEGORIEN.values()))
+    return [i for rang, i in sorted(treffer) if rang >= 0]
+
+
+def steam_kategorien():
+    """Alle Kategorien, nach denen man bei Steam filtern kann: ({Steam-ID: Name}, {Name: Gruppe}).
+
+    Steam-IDs sind ("k", Nummer) für Spielmodi und Funktionen, ("t", Nummer) für Tags.
+    """
+    deutsch = urllib.parse.quote('{"language":"german"}')
+    namen, gruppe = {}, {}
+    for k in hole(API + "IStoreBrowseService/GetStoreCategories/v1/?input_json=" + deutsch)["response"]["categories"]:
+        nr, art = k["categoryid"], k.get("type", 0)
+        name = FEHLENDE_NAMEN.get(nr) or k["display_name"]
+        if art and not name.startswith("#"):
+            namen["k", nr] = name
+            gruppe.setdefault(name, 0 if art == 1 else 3)
+    for t in hole(API + "IStoreService/GetTagList/v1/?language=german")["response"]["tags"]:
+        namen["t", t["tagid"]] = t["name"]
+        gruppe.setdefault(t["name"], 1 if t["name"] in GENRES else 2)
+    return namen, gruppe
 
 
 def katalog():
-    """Alle erhältlichen Spiele im deutschen Shop: {id: [Name, Preis, Normalpreis, % positiv, Rezensionen, Kategorien, Cover]}.
+    """Alle erhältlichen Spiele im deutschen Shop, dazu Erscheinungsdatum und Steam-Kategorien.
 
-    Dazu {id: Erscheinungsdatum als Unix-Zeit}.
+    {id: [Name, Preis, Normalpreis, % positiv, Rezensionen, Kategorien, Cover]},
+    {id: Erscheinungsdatum als Unix-Zeit}, {Name der Steam-Kategorie: [ids]}
     """
     def seite(start):
         return dienst("IStoreQueryService/Query/v1/", {
@@ -147,6 +201,8 @@ def katalog():
     erste = seite(0)
     gesamt = erste["metadata"]["total_matching_records"]
     spiele, erschienen, gelesen = {}, {}, 0
+    namen, gruppe = steam_kategorien()
+    filter_ = {}
     with ThreadPoolExecutor(4) as pool:
         for d in itertools.chain([erste], pool.map(seite, range(1000, gesamt, 1000))):
             for s in d.get("store_items", []):
@@ -166,10 +222,16 @@ def katalog():
                                       r.get("percent_positive", 0), r.get("review_count", 0),
                                       kategorien(s.get("tags")), cover(s)]
                 erschienen[s["appid"]] = s.get("release", {}).get("steam_release_date", 0)
+                eigene = {("k", n) for liste in s.get("categories", {}).values() for n in liste}
+                eigene |= {("t", n) for n in tag_ids(s.get("tags"), MIN_TAG_ANTEIL_FILTER)}
+                modi = {namen[e] for e in eigene if e[0] == "k" and e in namen}
+                for name in modi | {namen[e] for e in eigene if e[0] == "t" and e in namen
+                                    and gruppe[namen[e]] in (1, 2)}:
+                    filter_.setdefault(name, []).append(s["appid"])
     print(f"{gelesen} von {gesamt} Einträgen gelesen, {len(spiele)} erhältliche Spiele", flush=True)
     if gelesen < gesamt * 0.95:
         sys.exit("Katalog unvollständig, die bisherigen Daten bleiben unverändert.")
-    return spiele, erschienen
+    return spiele, erschienen, [(n, gruppe[n], sorted(a)) for n, a in filter_.items() if len(a) >= MIN_SPIELE_JE_TAG]
 
 
 def faellig(messung, rezensionen, erschienen, heute):
@@ -185,8 +247,8 @@ def faellig(messung, rezensionen, erschienen, heute):
     return tage / abstand
 
 
-def speichern(spiele, zeiten, stand):
-    """Schreibt die Zustandsdatei und die beiden Dateien für die Webseite."""
+def speichern(spiele, zeiten, filter_, stand):
+    """Schreibt die Zustandsdatei und alle Dateien für die Webseite."""
     def kurz(x):
         return json.dumps(x, ensure_ascii=False, separators=(",", ":"))
 
@@ -217,6 +279,16 @@ def speichern(spiele, zeiten, stand):
             teile[z[0] % COVER_TEILE][z[0]] = z[-1]
     for i, teil in enumerate(teile):
         (DATEN / "cover" / f"{i}.json").write_text(kurz(teil))
+    # Filter: je Steam-Kategorie eine Datei mit den Spiel-IDs, jeweils als Abstand zur vorigen ID.
+    # Die Webseite lädt nur die Kategorien, die jemand auswählt.
+    shutil.rmtree(DATEN / "tag", ignore_errors=True)
+    (DATEN / "tag").mkdir()
+    liste = []
+    for name, gruppe, ids in sorted(filter_, key=lambda f: -len(f[2])):
+        schluessel = hashlib.md5(name.encode()).hexdigest()[:8]  # bleibt gleich, solange der Name gleich ist
+        (DATEN / "tag" / f"{schluessel}.json").write_text(kurz([b - a for a, b in zip([0] + ids, ids)]))
+        liste.append([schluessel, name, gruppe, len(ids)])
+    (DATEN / "tag" / "liste.json").write_text(kurz({"gruppen": GRUPPEN, "tags": liste}), encoding="utf-8")
     ZEITEN.write_text("{\n" + ",\n".join(f'"{a}":{json.dumps(z)}' for a, z in zeiten.items()) + "\n}\n")
 
 
@@ -226,7 +298,7 @@ def main():
     DATEN.mkdir(exist_ok=True)
     zeiten = {int(a): z for a, z in json.loads(ZEITEN.read_text()).items()} if ZEITEN.exists() else {}
 
-    spiele, erschienen = katalog()
+    spiele, erschienen, filter_ = katalog()
     messbar = [a for a, g in spiele.items() if g[4] >= MIN_REZENSIONEN]
     fehlend = sorted((a for a in messbar if a not in zeiten), key=lambda a: -spiele[a][4])
     rang = {a: faellig(zeiten[a], spiele[a][4], erschienen[a], heute) for a in messbar if a in zeiten}
@@ -263,7 +335,7 @@ def main():
                 break
     offen = sum(a not in zeiten for a in messbar)
     print(f"{fertig} Spielzeiten geholt, {fehler} Fehler, {offen} noch offen")
-    speichern(spiele, zeiten, heute.isoformat())
+    speichern(spiele, zeiten, filter_, heute.isoformat())
 
     if "GITHUB_OUTPUT" in os.environ:  # sagt dem Ablauf, ob noch ein Lauf nötig ist
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:

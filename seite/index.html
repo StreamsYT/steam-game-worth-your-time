@@ -44,7 +44,8 @@
 <section id="spiele" class="band"><div class="innen">
 <h2 class="gross">Alle Spiele</h2>
 <div id="filter">
-<div class="gruppe" id="kategorien" role="group" aria-label="Kategorie" hidden><span>Kategorie</span><div></div></div>
+<div class="gruppe" id="kategorien" role="group" aria-label="Kategorie" hidden><span>Kategorie <span class="leise">(mehrere kombinierbar)</span></span><div id="schnell"></div>
+<details id="alletags"><summary>Alle Kategorien durchsuchen</summary><input id="tagsuche" type="search" autocomplete="off" placeholder="z. B. Deckbuilding" aria-label="Kategorie suchen"><div id="tagliste"></div></details></div>
 <div class="gruppe" id="preise" role="group" aria-label="Preis"><span>Preis</span><div></div></div>
 <label>Bewertung<select id="min"><option value="0">Alle</option><option value="70">Ab 70 % positiv</option><option value="80" selected>Ab 80 % positiv</option><option value="90">Ab 90 % positiv</option></select></label>
 <label>Rezensionen<select id="viele"><option value="0">Alle</option><option value="100">Ab 100</option><option value="1000" selected>Ab 1.000</option><option value="10000">Ab 10.000</option></select></label>

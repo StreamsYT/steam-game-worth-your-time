@@ -2,3 +2,4 @@ __pycache__/
 daten/
 seite/spiele-*.json
 seite/cover/
+seite/tag/

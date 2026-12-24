@@ -18,8 +18,10 @@ const TOENE = ['#1f3a5f', '#5b2333', '#23483f', '#4a3b78', '#6b3e1d', '#2f4858',
 const BILDER = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/';
 const PREISE = [['', 'Alle Preise'], ['0', 'Kostenlos'], ['500', 'Bis 5 €'], ['1000', 'Bis 10 €'], ['2000', 'Bis 20 €'], ['4000', 'Bis 40 €']];
 const SEITE = 25;
+const SCHNELL = ['Einzelspieler', 'Mehrspieler', 'Koop', 'Action', 'Abenteuer', 'Rollenspiel', 'Strategie', 'Simulation', 'Roguelike', 'Shooter', 'Survival', 'Horror', 'Rätsel', 'Open World'];
 
-let alle = [], kategorien = [], typisch = [], jetzt = null, fertig = false, zeigen = SEITE, markiert = -1, preis = '', kategorie = -1;
+let alle = [], kategorien = [], typisch = [], jetzt = null, fertig = false, zeigen = SEITE, markiert = -1, preis = '', gruppen = [], tags = [];
+const gewaehlt = new Set(); // ausgewählte Kategorien, ein Spiel muss zu allen passen
 
 // g: id, name, preis, normalpreis, positiv, rezensionen, minuten, stichprobe, kategorien, cover
 const proEuro = (g, p = g.preis) => g.minuten && p ? g.minuten / 60 / (p / 100) : 0;
@@ -115,14 +117,15 @@ function regal() {
 
 function liste() {
   const min = +$('min').value, viele = +$('viele').value, s = $('sort').value, gratis = preis === '0';
-  const inArt = g => kategorie < 0 || g.kategorien?.includes(kategorie);
-  const a = alle.filter(g => inArt(g) && g.rezensionen >= viele && (!min || g.rezensionen && g.positiv >= min)
+  const auswahl = [...gewaehlt], laedt = auswahl.some(t => !t.passt), imFilter = laedt ? [] : auswahl.length ? alle.filter(g => auswahl.every(t => t.passt(g))) : alle;
+  const a = imFilter.filter(g => g.rezensionen >= viele && (!min || g.rezensionen && g.positiv >= min)
     && (preis === '' || (gratis ? !g.preis : g.preis && g.preis <= +preis)) && (!$('nurrabatt').checked || rabatt(g)) && (g.minuten || $('ohne').checked));
   const wert = { v: g => gratis ? g.minuten : proEuro(g), o: g => gratis ? g.minuten : proEuro(g, g.normalpreis), d: rabatt, c: g => g.rezensionen, t: g => g.minuten, p: g => -g.preis }[s];
   a.sort((x, y) => wert(y) - wert(x) || y.rezensionen - x.rezensionen);
   $('typisch').textContent = '';
-  if (typisch[kategorie]) $('typisch').append(`Typische Spielzeit in „${kategorien[kategorie]}“: `, el('b', {}, std(typisch[kategorie])));
-  $('anzahl').textContent = a.length ? nf(a.length) + (a.length === 1 ? ' Spiel' : ' Spiele') : 'Kein Spiel passt zu diesen Filtern.';
+  const zeiten = auswahl.length ? imFilter.filter(g => g.minuten).map(g => g.minuten).sort((x, y) => x - y) : [];
+  if (zeiten.length > 4) $('typisch').append(`Typische Spielzeit in „${auswahl.map(t => t.name).join(' + ')}“: `, el('b', {}, std(zeiten[zeiten.length >> 1])));
+  $('anzahl').textContent = laedt ? 'Kategorie wird geladen' : a.length ? nf(a.length) + (a.length === 1 ? ' Spiel' : ' Spiele') : auswahl.length && imFilter.length ? `Zur Kategorie ${imFilter.length === 1 ? 'gehört 1 Spiel, es passt' : `gehören ${nf(imFilter.length)} Spiele, sie passen`} aber nicht zu den übrigen Filtern.` : 'Kein Spiel passt zu diesen Filtern.';
   const td = (l, ...x) => { const t = el('td', {}, ...x); t.dataset.l = l; return t; };
   $('zeilen').replaceChildren(...a.slice(0, zeigen).map(g => {
     const v = proEuro(g), r = rabatt(g);
@@ -144,6 +147,58 @@ function knoepfe(box, eintraege, aktiv, setze) {
     neu();
   } }, l)));
 }
+
+// Kategorien: Auswahl und häufige als Knöpfe, alle übrigen im aufklappbaren Feld mit Suche
+async function schalte(t) {
+  if (!gewaehlt.delete(t)) gewaehlt.add(t);
+  zeigeKategorien();
+  neu();
+  if (gewaehlt.has(t) && !t.passt) {
+    try {
+      const r = await fetch(`tag/${t.datei}.json`);
+      if (!r.ok) throw new Error(r.status);
+      let id = 0;
+      const ids = new Set((await r.json()).map(d => id += d)); // gespeichert sind nur die Abstände
+      t.passt = g => ids.has(g.id);
+    } catch {
+      gewaehlt.delete(t);
+      zeigeKategorien();
+      neu();
+      $('anzahl').textContent = `„${t.name}“ konnte nicht geladen werden. Versuch es bitte noch einmal.`;
+      return;
+    }
+    neu();
+  }
+}
+const katknopf = (t, zahl) => el('button', { type: 'button', ariaPressed: String(gewaehlt.has(t)), onclick: () => schalte(t) }, t.name, zahl && t.anzahl ? el('small', {}, nf(t.anzahl)) : '');
+function zeigeKategorien() {
+  const fokus = document.activeElement?.closest('#kategorien button')?.firstChild?.data, imFeld = !!document.activeElement?.closest('#alletags');
+  const vorn = [...gewaehlt, ...tags.filter(t => t.schnell && !gewaehlt.has(t)).sort((a, b) => SCHNELL.indexOf(a.name) - SCHNELL.indexOf(b.name))];
+  $('schnell').replaceChildren(el('button', { type: 'button', ariaPressed: String(!gewaehlt.size), onclick: () => { gewaehlt.clear(); zeigeKategorien(); neu(); } }, 'Alle'), ...vorn.map(t => katknopf(t)));
+  const q = norm($('tagsuche').value);
+  $('tagliste').replaceChildren(...gruppen.map((name, i) => {
+    const l = tags.filter(t => t.gruppe === i && norm(t.name).includes(q));
+    return l.length ? el('div', {}, el('h3', {}, name), el('div', {}, ...l.map(t => katknopf(t, true)))) : '';
+  }));
+  if (!$('tagliste').children.length) $('tagliste').append(el('p', {}, 'Keine Kategorie mit diesem Namen.'));
+  if (fokus) [...$(imFeld ? 'tagliste' : 'schnell').querySelectorAll('button')].find(b => b.firstChild.data === fokus)?.focus({ preventScroll: true });
+}
+$('tagsuche').oninput = zeigeKategorien;
+async function ladeKategorien() {
+  try {
+    const r = await fetch('tag/liste.json', { cache: 'no-cache' });
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    gruppen = j.gruppen;
+    tags = j.tags.map(([datei, name, gruppe, anzahl]) => ({ datei, name, gruppe, anzahl, schnell: SCHNELL.includes(name) }));
+  } catch { // ohne die vollständige Liste bleiben die Hauptkategorien aus den Spieldaten
+    tags = kategorien.map((name, i) => ({ name, schnell: true, passt: g => g.kategorien?.includes(i) }));
+    $('alletags').hidden = true;
+  }
+  $('kategorien').hidden = !tags.length;
+  zeigeKategorien();
+}
+
 function neu() { zeigen = SEITE; liste(); }
 
 const norm = s => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]+/gu, '');
@@ -189,13 +244,12 @@ async function lade(datei) {
     if (j.kategorien?.length) {
       kategorien = j.kategorien;
       typisch = j.kategorie_minuten || [];
-      $('kategorien').hidden = false;
-      knoepfe($('kategorien').lastElementChild, [[-1, 'Alle'], ...kategorien.map((k, i) => [i, k])], kategorie, w => { kategorie = w; });
     }
   } catch {
     $('name').textContent = 'Die Spieldaten konnten nicht geladen werden.';
     return;
   }
+  ladeKategorien();
   waehle(alle.find(g => g.id === 1091500) || alle[0]);
   regal();
   liste();
