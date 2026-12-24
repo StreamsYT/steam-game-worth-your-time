@@ -2,7 +2,7 @@
 const $ = i => document.getElementById(i);
 const nf = (x, d = 0) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const eur = c => c ? nf(c / 100, 2) + ' €' : 'Kostenlos';
-const std = m => nf(m / 60, m < 600 ? 1 : 0) + ' Std.';
+const std = m => nf(m / 60, m < 600 ? 1 : 0) + '\u00a0Std.';
 const num = x => nf(x, x < 9.95 ? 1 : 0);
 // Element bauen. Texte landen immer als Text im Dokument, nie als HTML.
 const el = (t, a = {}, ...kinder) => {
@@ -17,7 +17,7 @@ const GRENZEN = [.25, .5, 1, 2, Infinity]; // Euro je Stunde
 const TOENE = ['#1f3a5f', '#5b2333', '#23483f', '#4a3b78', '#6b3e1d', '#2f4858', '#6a2c5b', '#3d4a1f'];
 const BILDER = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/';
 const PREISE = [['', 'Alle Preise'], ['0', 'Kostenlos'], ['500', 'Bis 5 €'], ['1000', 'Bis 10 €'], ['2000', 'Bis 20 €'], ['4000', 'Bis 40 €']];
-const SEITE = 25;
+const SEITE = matchMedia('(min-width:2200px)').matches ? 50 : 25; // zweispaltige Liste braucht mehr Spiele
 const SCHNELL = ['Einzelspieler', 'Mehrspieler', 'Koop', 'Action', 'Abenteuer', 'Rollenspiel', 'Strategie', 'Simulation', 'Roguelike', 'Shooter', 'Survival', 'Horror', 'Rätsel', 'Open World'];
 
 let alle = [], kategorien = [], typisch = [], jetzt = null, fertig = false, zeigen = SEITE, markiert = -1, preis = '', gruppen = [], tags = [], vorne = 0;
@@ -33,17 +33,17 @@ const minus = g => '−' + rabatt(g) + ' %';
 const stufe = (g, p = g.preis) => Math.min(4, GRENZEN.findIndex(x => 1 / proEuro(g, p) <= x) + (g.positiv < 40 ? 2 : g.positiv < 70 ? 1 : 0));
 const folgt = g => g.stichprobe < 0 && g.rezensionen >= 30;
 const urteil = (g, p = g.preis) => !g.minuten ? folgt(g) ? 'Spielzeit folgt' : 'Zu wenig Daten' : p ? URTEILE[stufe(g, p)] : 'Kostenlos';
-// Von-bis-Felder der erweiterten Suche: Kürzel, Name, Einheit, Wert (null = keine Angabe, passt dann nie)
+// Von-bis-Felder der erweiterten Suche: Kürzel, Name, Einheit, Wert (null = keine Angabe, passt dann nie), Gruppe
 const FELDER = [
-  ['preis', 'Preis jetzt', '€', g => g.preis / 100],
-  ['original', 'Originalpreis', '€', g => g.normalpreis / 100],
-  ['rabatt', 'Rabatt', '%', g => rabatt(g)],
-  ['stunden', 'Stunden pro Euro jetzt', '', g => proEuro(g) || null],
-  ['stunden0', 'Stunden pro Euro ohne Rabatt', '', g => proEuro(g, g.normalpreis) || null],
-  ['spielzeit', 'Spielzeit', 'Std.', g => g.minuten ? g.minuten / 60 : null],
-  ['positiv', 'Positiv bewertet', '%', g => g.rezensionen ? g.positiv : null],
-  ['rezensionen', 'Rezensionen', '', g => g.rezensionen],
-  ['jahr', 'Erscheinungsjahr', '', g => g.jahr || null],
+  ['preis', 'Preis jetzt', '€', g => g.preis / 100, 'preis'],
+  ['original', 'Originalpreis', '€', g => g.normalpreis / 100, 'preis'],
+  ['rabatt', 'Rabatt', '%', g => rabatt(g), 'preis'],
+  ['stunden', 'Stunden pro Euro jetzt', '', g => proEuro(g) || null, 'zeit'],
+  ['stunden0', 'Stunden pro Euro ohne Rabatt', '', g => proEuro(g, g.normalpreis) || null, 'zeit'],
+  ['spielzeit', 'Spielzeit', 'Std.', g => g.minuten ? g.minuten / 60 : null, 'zeit'],
+  ['positiv', 'Positiv bewertet', '%', g => g.rezensionen ? g.positiv : null, 'wertung'],
+  ['rezensionen', 'Rezensionen', '', g => g.rezensionen, 'wertung'],
+  ['jahr', 'Erscheinungsjahr', '', g => g.jahr || null, 'wertung'],
 ];
 const shop = g => 'https://store.steampowered.com/app/' + Number(g.id) + '/';
 const stufen = s => el('span', { className: 'stufen', ariaHidden: 'true' }, ...URTEILE.map((_, i) => el('i', { className: i < 5 - s ? 'an' : '' })));
@@ -261,8 +261,12 @@ function zeigeRaus() {
 }
 let warten;
 const gleich = () => { clearTimeout(warten); warten = setTimeout(neu, 250); };
-$('felder').replaceChildren(...FELDER.map(([id, name, einheit]) => el('fieldset', { id: 'feld-' + id }, el('legend', {}, name + (einheit ? ` in ${einheit}` : '')),
-  ...['von', 'bis'].map(r => el('input', { id: id + r, inputMode: 'decimal', autocomplete: 'off', placeholder: r, ariaLabel: `${name} ${r}`, oninput: gleich })))));
+for (const [id, name, einheit, , gruppe] of FELDER) $('felder-' + gruppe).append(el('fieldset', { id: 'feld-' + id }, el('legend', {}, name + (einheit ? ` in ${einheit}` : '')),
+  ...['von', 'bis'].map(r => el('input', { id: id + r, inputMode: 'decimal', autocomplete: 'off', placeholder: r, ariaLabel: `${name} ${r}`, oninput: gleich }))));
+// Am Computer steht die Suche immer offen neben der Liste, sonst klappt sie auf
+const breit = matchMedia('(min-width:1180px)');
+breit.onchange = () => { $('erweitert').open = breit.matches; };
+breit.onchange();
 $('urteile').replaceChildren(...[...URTEILE, 'Kostenlos', 'Zu wenig Daten', 'Spielzeit folgt'].map(u => el('button', { type: 'button', ariaPressed: 'false', 'data-wert': u, onclick: e => {
   const b = e.currentTarget;
   b.ariaPressed = String(b.ariaPressed !== 'true');

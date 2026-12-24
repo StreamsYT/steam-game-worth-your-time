@@ -58,19 +58,25 @@
 <label>Sortieren nach<select id="sort"><option value="v">Stunden pro Euro</option><option value="o">Stunden pro Euro ohne Rabatt</option><option value="d">Höchster Rabatt</option><option value="c">Beliebtheit</option><option value="t">Spielzeit</option><option value="tk">Spielzeit, kürzeste zuerst</option><option value="b">Bewertung</option><option value="p">Preis, günstigste zuerst</option><option value="pt">Preis, teuerste zuerst</option><option value="j">Neueste zuerst</option><option value="n">Neu und lohnenswert</option></select></label>
 </div>
 <div class="haken"><label><input type="checkbox" id="nurrabatt">Nur reduzierte</label><label><input type="checkbox" id="ohne">Auch Spiele ohne Spielzeit</label></div>
-<details id="erweitert"><summary>Erweiterte Suche<span id="aktiv"></span></summary>
-<div class="feldbox">
-<p class="leise">Lass Felder leer, die egal sind. Preis, Bewertung und Rezensionen gehen hier den Knöpfen oben vor.</p>
-<label class="lang">Name enthält<input id="namefilter" autocomplete="off" placeholder="z. B. Simulator"></label>
-<div id="felder"></div>
-<div class="gruppe" role="group" aria-label="Urteil"><span>Urteil zum jetzigen Preis</span><div id="urteile"></div></div>
-<div class="gruppe"><label class="lang">Kategorie ausschließen<input id="rausfeld" list="tagnamen" autocomplete="off" placeholder="z. B. Horror"></label><datalist id="tagnamen"></datalist><div id="rausliste"></div></div>
-<button id="zurueck" type="button">Alle Filter zurücksetzen</button>
-</div></details>
+<div class="neben">
+<div class="ergebnis">
 <p id="typisch" aria-live="polite"></p>
 <p class="leise" id="anzahl"></p>
 <table><thead><tr><th scope="col">Spiel</th><th scope="col">Preis</th><th scope="col">Spielzeit</th><th scope="col">Positiv</th><th scope="col">Std. pro Euro</th><th scope="col">Urteil</th></tr></thead><tbody id="zeilen"></tbody></table>
 <button id="mehr" hidden>Mehr anzeigen</button>
+</div>
+<aside aria-label="Erweiterte Suche"><details id="erweitert"><summary>Erweiterte Suche<span id="aktiv"></span></summary>
+<div class="feldbox">
+<button id="zurueck" type="button">Alle Filter zurücksetzen</button>
+<label class="lang">Name enthält<input id="namefilter" autocomplete="off" placeholder="z. B. Simulator"></label>
+<details class="teil" open><summary>Preis und Rabatt</summary><div id="felder-preis"></div></details>
+<details class="teil" open><summary>Spielzeit</summary><div id="felder-zeit"></div></details>
+<details class="teil" open><summary>Bewertung und Jahr</summary><div id="felder-wertung"></div></details>
+<details class="teil" open><summary>Urteil zum jetzigen Preis</summary><div class="gruppe" role="group" aria-label="Urteil"><div id="urteile"></div></div></details>
+<details class="teil" open><summary>Kategorie ausschließen</summary><input id="rausfeld" list="tagnamen" autocomplete="off" placeholder="z. B. Horror" aria-label="Kategorie ausschließen"><datalist id="tagnamen"></datalist><div class="gruppe"><div id="rausliste"></div></div></details>
+<p class="leise">Preis, Bewertung und Rezensionen gehen hier den Knöpfen über der Liste vor.</p>
+</div></details></aside>
+</div>
 </div></section>
 
 <section id="urteil" class="band"><div class="innen">
