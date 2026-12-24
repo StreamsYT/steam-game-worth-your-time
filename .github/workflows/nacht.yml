@@ -1,5 +1,8 @@
 name: Nächtliche Aktualisierung
 
+# Der Code liegt auf main, die Daten im Zweig "daten". Dieser Zweig besteht immer
+# nur aus einem Commit, damit das Repository nicht jede Nacht wächst.
+
 on:
   schedule:
     - cron: "23 2 * * *"   # 3:23 Uhr im Winter, 4:23 Uhr im Sommer
@@ -9,18 +12,20 @@ on:
     paths: ["seite/**", ".github/workflows/nacht.yml"]
 
 permissions:
+  actions: write    # startet sich neu, solange Spielzeiten fehlen
   contents: write
   pages: write
   id-token: write
 
 concurrency:
-  group: seite
+  # Änderungen an der Seite warten nicht auf einen laufenden Datenabruf
+  group: ${{ github.event_name == 'push' && 'seite' || 'daten' }}
   cancel-in-progress: false
 
 jobs:
   aktualisieren:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     environment:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
@@ -28,32 +33,53 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: main
+      - uses: actions/checkout@v7
+        with:
+          ref: daten
+          path: daten
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Daten von Steam holen
         id: daten
         if: github.event_name != 'push'
-        continue-on-error: true   # bei Ausfall bleibt der Stand vom Vortag online
+        continue-on-error: true   # bei Ausfall bleibt der bisherige Stand online
         run: python3 -u abruf.py
       - name: Neue Daten speichern
         if: steps.daten.outcome == 'success'
+        working-directory: daten
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add seite/games.json spiele.txt
-          git diff --cached --quiet || { git commit -m "Daten aktualisiert"; git push; }
+          git checkout --orphan neu
+          git add -A
+          git commit -qm "Daten vom $(date +%F)"
+          git push --force origin HEAD:daten
       - name: Bei Fehler auf alten Stand zurück
         if: steps.daten.outcome == 'failure'
-        run: git checkout -- seite spiele.txt
+        run: git -C daten checkout -- .
+      - name: Neueste Fassung der Seite holen
+        run: git pull -q origin main
+      - run: cp daten/spiele-*.json seite/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
           path: seite
       - id: pages
         uses: actions/deploy-pages@v5
+      - name: Weiter auffüllen, solange Spielzeiten fehlen
+        if: steps.daten.outputs.weiter == 'ja'
+        run: gh workflow run nacht.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - name: Zeitplan aktiv halten   # GitHub schaltet ihn sonst nach 60 ruhigen Tagen ab
+        if: github.event_name == 'schedule'
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/nacht.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Fehler sichtbar machen
         if: steps.daten.outcome == 'failure'
         run: |
-          echo "::error::Der Datenabruf ist fehlgeschlagen, online steht der Stand vom Vortag."
+          echo "::error::Der Datenabruf ist fehlgeschlagen, online steht der bisherige Stand."
           exit 1

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Holt Preise, Bewertungen und Spielzeiten direkt von Steam und schreibt seite/games.json.
+"""Holt Preise, Bewertungen und Spielzeiten aller Spiele direkt von Steam in den Ordner daten/.
 
-Preise und Bewertungen werden bei jedem Lauf für alle Spiele erneuert, Spielzeiten
-reihum (die ältesten zuerst). Fällt etwas aus, bleibt der bisherige Wert stehen.
+Preise und Bewertungen werden bei jedem Lauf für den ganzen Katalog erneuert. Spielzeiten
+kommen dazu, solange die Zeit reicht: erst fehlende (beliebteste zuerst), dann veraltete.
 Es werden nur Spielzeiten verarbeitet, keine Namen oder IDs von Spielern gespeichert.
 
-Aufruf: python3 abruf.py [Anzahl Spiele, deren Spielzeit erneuert wird]
+Aufruf: python3 abruf.py [Minuten für Spielzeiten]
 """
+import itertools
 import json
+import os
 import pathlib
 import statistics
 import sys
@@ -17,7 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 # --- Einstellungen ---------------------------------------------------------
@@ -25,13 +27,19 @@ AUSREISSER_FAKTOR = 10   # Spielzeiten unter 1/10 oder über dem 10-Fachen des M
 SEITEN_PRO_SPIEL = 3     # je 100 Rezensionen
 MIN_REZENSIONEN = 30     # darunter gilt die Spielzeit als zu unsicher
 MIN_ALTER_TAGE = 90      # nur ältere Rezensionen: deren Autoren hatten Zeit zum Spielen
-SPIELZEITEN_PRO_LAUF = 500
-ABFRAGEN_PRO_SEKUNDE = 4
+# Spielzeit erneuern: (Spiel höchstens so viele Tage alt, Abstand in Tagen)
+ABSTAENDE = [(365, 7), (3 * 365, 45), (float("inf"), 365)]
+ABSTAND_ZU_WENIG_DATEN = 90
+ANSTURM = 1.2            # 20 % mehr Rezensionen seit der letzten Messung: Spiel kommt früher dran
+MINUTEN_PRO_LAUF = 110
+ABFRAGEN_PRO_SEKUNDE = 6
+PARALLEL = 8
+ERSTER_TEIL = 5000       # so viele Spiele lädt die Webseite sofort, den Rest danach
 # ---------------------------------------------------------------------------
 
 ORDNER = pathlib.Path(__file__).resolve().parent
-LISTE = ORDNER / "spiele.txt"
-ZIEL = ORDNER / "seite" / "games.json"
+DATEN = ORDNER / "daten"
+ZEITEN = DATEN / "spielzeiten.json"  # {id: [Minuten, Stichprobe, Datum, Rezensionen damals]}
 API = "https://api.steampowered.com/"
 
 _sperre = threading.Lock()
@@ -85,10 +93,11 @@ def spielzeiten(appid, **zusatz):
     return [w for w in werte if w > 0]
 
 
-def spielzeit(appid):
+def spielzeit(appid, rezensionen):
     grenze = int(time.time()) - MIN_ALTER_TAGE * 86400
-    # Erst ein Jahr abfragen (für Steam viel schneller), nur bei zu wenigen Rezensionen alles
-    werte = spielzeiten(appid, date_range_start=grenze - 365 * 86400, date_range_end=grenze)
+    werte = []
+    if rezensionen > 1000:  # nur ein Jahr abzufragen ist bei großen Spielen viel schneller
+        werte = spielzeiten(appid, date_range_start=grenze - 365 * 86400, date_range_end=grenze)
     if len(werte) < SEITEN_PRO_SPIEL * 50:
         werte = spielzeiten(appid, date_range_start=1, date_range_end=grenze)
     if len(werte) < MIN_REZENSIONEN:  # neues Spiel: alle Rezensionen nehmen
@@ -96,91 +105,123 @@ def spielzeit(appid):
     return median_ohne_ausreisser(werte) if len(werte) >= MIN_REZENSIONEN else (0, len(werte))
 
 
-def neue_spiele():
-    """Aktuell viel gespielte und viel verkaufte Spiele laut Steam."""
-    ids = []
-    try:
-        ids += [r["appid"] for r in hole(API + "ISteamChartsService/GetMostPlayedGames/v1/")["response"]["ranks"]]
-        shop = hole("https://store.steampowered.com/api/featuredcategories?cc=de")
-        for k in ("top_sellers", "new_releases", "specials"):
-            ids += [i["id"] for i in shop[k]["items"] if i.get("type", 0) == 0]
-    except Exception as e:
-        print("Charts nicht erreichbar, weiter mit der bisherigen Liste:", e)
-    return ids
+def katalog():
+    """Alle erhältlichen Spiele im deutschen Shop: {id: [Name, Preis, Normalpreis, % positiv, Rezensionen]}.
 
-
-def shopdaten(ids):
-    gefunden = {}
-    for i in range(0, len(ids), 50):
-        d = dienst("IStoreBrowseService/GetItems/v1/", {
-            "ids": [{"appid": a} for a in ids[i:i + 50]],
+    Dazu {id: Erscheinungsdatum als Unix-Zeit}.
+    """
+    def seite(start):
+        return dienst("IStoreQueryService/Query/v1/", {
+            "query": {"start": start, "count": 1000, "sort": 2,
+                      "filters": {"type_filters": {"include_games": True}}},
             "context": {"language": "german", "country_code": "DE"},
-            "data_request": {"include_reviews": True}})
-        for s in d.get("store_items", []):
-            if s.get("success") != 1 or s.get("type", 0) != 0 or not s.get("visible"):
-                continue
-            kauf = s.get("best_purchase_option")
-            if s.get("is_free"):
-                preis = normal = 0
-            elif kauf and "final_price_in_cents" in kauf:
-                preis = int(kauf["final_price_in_cents"])
-                normal = int(kauf.get("original_price_in_cents", preis))
-            else:
-                continue  # in Deutschland nicht käuflich
-            r = s.get("reviews", {}).get("summary_filtered", {})
-            if not r.get("review_count"):
-                continue
-            gefunden[s["appid"]] = {"id": s["appid"], "n": s["name"], "p": preis, "o": normal,
-                                    "r": r["percent_positive"], "c": r["review_count"]}
-    return gefunden
+            "data_request": {"include_reviews": True, "include_release": True}})
+
+    erste = seite(0)
+    gesamt = erste["metadata"]["total_matching_records"]
+    spiele, erschienen, gelesen = {}, {}, 0
+    with ThreadPoolExecutor(4) as pool:
+        for d in itertools.chain([erste], pool.map(seite, range(1000, gesamt, 1000))):
+            for s in d.get("store_items", []):
+                gelesen += 1
+                if s.get("type") != 0 or not s.get("visible") or s.get("is_coming_soon"):
+                    continue
+                kauf = s.get("best_purchase_option") or {}
+                if s.get("is_free"):
+                    preis = normal = 0
+                elif "final_price_in_cents" in kauf:
+                    preis = int(kauf["final_price_in_cents"])
+                    normal = max(preis, int(kauf.get("original_price_in_cents", preis)))
+                else:
+                    continue  # in Deutschland nicht käuflich
+                r = s.get("reviews", {}).get("summary_filtered", {})
+                spiele[s["appid"]] = [s["name"], preis, normal,
+                                      r.get("percent_positive", 0), r.get("review_count", 0)]
+                erschienen[s["appid"]] = s.get("release", {}).get("steam_release_date", 0)
+    print(f"{gelesen} von {gesamt} Einträgen gelesen, {len(spiele)} erhältliche Spiele", flush=True)
+    if gelesen < gesamt * 0.95:
+        sys.exit("Katalog unvollständig, die bisherigen Daten bleiben unverändert.")
+    return spiele, erschienen
 
 
-def speichern(spiele):
-    zeilen = (json.dumps(g, ensure_ascii=False, separators=(",", ":")) for g in spiele.values())
-    ZIEL.write_text("[\n" + ",\n".join(zeilen) + "\n]\n", encoding="utf-8")
+def faellig(messung, rezensionen, erschienen, heute):
+    """Wie überfällig eine Spielzeit ist: ab 1 wird sie erneuert."""
+    _, stichprobe, datum, damals = messung
+    tage = (heute - date.fromisoformat(datum)).days
+    alter = (heute - date.fromtimestamp(erschienen)).days
+    abstand = next(a for grenze, a in ABSTAENDE if alter <= grenze)
+    if rezensionen > damals * ANSTURM + 50:
+        abstand = min(abstand, ABSTAENDE[0][1])
+    elif stichprobe < MIN_REZENSIONEN:
+        abstand = min(abstand, ABSTAND_ZU_WENIG_DATEN)
+    return tage / abstand
+
+
+def speichern(spiele, zeiten, stand):
+    """Schreibt die Zustandsdatei und die beiden Dateien für die Webseite."""
+    def datei(name, zeilen):
+        kopf = {"stand": stand, "felder": ["id", "name", "preis", "normalpreis", "positiv",
+                                           "rezensionen", "minuten", "stichprobe"]}
+        text = json.dumps(kopf, ensure_ascii=False)[:-1] + ', "spiele": [\n' + ",\n".join(
+            json.dumps(z, ensure_ascii=False, separators=(",", ":")) for z in zeilen) + "\n]}\n"
+        (DATEN / name).write_text(text, encoding="utf-8")
+
+    # Stichprobe -1: Spielzeit wurde noch nicht abgefragt
+    alle = [[a, *g, *zeiten.get(a, [0, -1])[:2]] for a, g in spiele.items()]
+    alle.sort(key=lambda z: -z[5])
+    datei("spiele-1.json", alle[:ERSTER_TEIL])
+    datei("spiele-2.json", alle[ERSTER_TEIL:])
+    ZEITEN.write_text("{\n" + ",\n".join(f'"{a}":{json.dumps(z)}' for a, z in zeiten.items()) + "\n}\n")
 
 
 def main():
-    anzahl = int(sys.argv[1]) if len(sys.argv) > 1 else SPIELZEITEN_PRO_LAUF
-    heute = datetime.now(ZoneInfo("Europe/Berlin")).date().isoformat()
-    alt = {g["id"]: g for g in json.loads(ZIEL.read_text("utf-8"))} if ZIEL.exists() else {}
-    bekannt = [int(z) for z in LISTE.read_text().split()]
-    ids = list(dict.fromkeys(bekannt + neue_spiele()))
+    minuten = float(sys.argv[1]) if len(sys.argv) > 1 else MINUTEN_PRO_LAUF
+    heute = datetime.now(ZoneInfo("Europe/Berlin")).date()
+    DATEN.mkdir(exist_ok=True)
+    zeiten = {int(a): z for a, z in json.loads(ZEITEN.read_text()).items()} if ZEITEN.exists() else {}
 
-    spiele = shopdaten(ids)
-    print(f"{len(spiele)} von {len(ids)} Spielen mit deutschem Preis")
-    if len(spiele) < len(bekannt) * 0.7:
-        sys.exit("Zu wenige Spiele erhalten, die bisherigen Daten bleiben unverändert.")
-
-    for a, g in spiele.items():
-        v = alt.get(a, {})
-        g.update(m=v.get("m", 0), k=v.get("k", 0), z=v.get("z", ""), s=heute)
-
-    dran = sorted(spiele, key=lambda a: spiele[a]["z"])[:anzahl]
-    fehler = 0
+    spiele, erschienen = katalog()
+    messbar = [a for a, g in spiele.items() if g[4] >= MIN_REZENSIONEN]
+    fehlend = sorted((a for a in messbar if a not in zeiten), key=lambda a: -spiele[a][4])
+    rang = {a: faellig(zeiten[a], spiele[a][4], erschienen[a], heute) for a in messbar if a in zeiten}
+    veraltet = sorted((a for a in rang if rang[a] >= 1), key=lambda a: -rang[a])
+    dran = fehlend + veraltet
+    ende = time.monotonic() + minuten * 60
+    for grenze, abstand in ABSTAENDE:
+        n = sum((heute - date.fromtimestamp(erschienen[a])).days <= grenze for a in messbar)
+        print(f"  bis {grenze} Tage alt: {n} Spiele, Abstand {abstand} Tage")
+    print(f"{len(messbar)} Spiele mit genug Rezensionen, {len(fehlend)} ohne Spielzeit, {len(veraltet)} veraltet", flush=True)
 
     def erneuern(a):
         try:
-            return a, spielzeit(a)
+            return a, spielzeit(a, spiele[a][4])
         except Exception as e:
-            print("Spielzeit fehlt:", a, e)
+            print("Spielzeit fehlt:", a, e, flush=True)
             return a, None
 
-    with ThreadPoolExecutor(4) as pool:
-        for nr, (a, wert) in enumerate(pool.map(erneuern, dran), 1):
-            if wert is None:
-                fehler += 1
-            else:
-                spiele[a].update(m=wert[0], k=wert[1], z=heute)
-            if nr % 50 == 0:
-                print(nr, "Spiele fertig", time.strftime("%H:%M:%S"), flush=True)
-                speichern(spiele)  # Zwischenstand, falls der Lauf abbricht
-    print(f"{len(dran) - fehler} Spielzeiten erneuert, {fehler} Fehler")
-    if dran and fehler > len(dran) / 2:
-        sys.exit("Zu viele Fehler, die bisherigen Daten bleiben unverändert.")
+    fertig = fehler = 0
+    with ThreadPoolExecutor(PARALLEL) as pool:
+        for i in range(0, len(dran), 100):
+            if time.monotonic() > ende:
+                break
+            for a, wert in pool.map(erneuern, dran[i:i + 100]):
+                if wert is None:
+                    fehler += 1
+                else:
+                    zeiten[a] = [*wert, heute.isoformat(), spiele[a][4]]
+                    fertig += 1
+            if i % 500 == 0:
+                print(fertig, "Spielzeiten fertig", time.strftime("%H:%M:%S"), flush=True)
+            if fehler > 50 and fehler > fertig:
+                print("Zu viele Fehler, Spielzeiten für heute beendet.")
+                break
+    offen = sum(a not in zeiten for a in messbar)
+    print(f"{fertig} Spielzeiten geholt, {fehler} Fehler, {offen} noch offen")
+    speichern(spiele, zeiten, heute.isoformat())
 
-    speichern(spiele)
-    LISTE.write_text("".join(f"{a}\n" for a in bekannt + [a for a in ids if a in spiele and a not in set(bekannt)]))
+    if "GITHUB_OUTPUT" in os.environ:  # sagt dem Ablauf, ob noch ein Lauf nötig ist
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+            f.write(f"weiter={'ja' if offen and fertig > fehler else 'nein'}\n")
 
 
 if __name__ == "__main__":
