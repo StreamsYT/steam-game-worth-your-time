@@ -6,6 +6,7 @@ name: Nächtliche Aktualisierung
 on:
   schedule:
     - cron: "23 2 * * *"   # 3:23 Uhr im Winter, 4:23 Uhr im Sommer
+    - cron: "53 4 * * *"   # zweiter Start, falls GitHub den ersten auslässt oder stark verspätet
   workflow_dispatch:        # von Hand starten: Actions > Run workflow
     inputs:
       test:
