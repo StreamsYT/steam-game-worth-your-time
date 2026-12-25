@@ -30,10 +30,7 @@ AUSREISSER_FAKTOR = 10   # Spielzeiten unter 1/10 oder über dem 10-Fachen des M
 SEITEN_PRO_SPIEL = 3     # je 100 Rezensionen
 MIN_REZENSIONEN = 30     # darunter gilt die Spielzeit als zu unsicher
 MIN_ALTER_TAGE = 90      # nur ältere Rezensionen: deren Autoren hatten Zeit zum Spielen
-# Spielzeit erneuern: (Spiel höchstens so viele Tage alt, Abstand in Tagen)
-ABSTAENDE = [(365, 7), (3 * 365, 45), (float("inf"), 365)]
-ABSTAND_ZU_WENIG_DATEN = 90
-ANSTURM = 1.2            # 20 % mehr Rezensionen seit der letzten Messung: Spiel kommt früher dran
+ABSTAND_TAGE = 7         # jede Spielzeit wird einmal pro Woche erneuert, jede Nacht ein Siebtel der Spiele
 MINUTEN_PRO_LAUF = 110
 ABFRAGEN_PRO_SEKUNDE = 6
 PARALLEL = 8
@@ -273,17 +270,14 @@ def katalog():
     return spiele, erschienen, [(n, gruppe[n], sorted(a)) for n, a in filter_.items() if len(a) >= MIN_SPIELE_JE_TAG]
 
 
-def faellig(messung, rezensionen, erschienen, heute):
-    """Wie überfällig eine Spielzeit ist: ab 1 wird sie erneuert."""
-    _, stichprobe, datum, damals = messung
+def faellig(appid, datum, heute):
+    """Ist die Spielzeit heute dran?
+
+    Jedes Spiel hat über seine Nummer (Steam vergibt sie in Zehnerschritten) einen festen Tag, damit
+    sich die Abfragen gleichmäßig verteilen. Fiel dieser Tag aus, ist es am nächsten dran.
+    """
     tage = (heute - date.fromisoformat(datum)).days
-    alter = (heute - date.fromtimestamp(erschienen)).days
-    abstand = next(a for grenze, a in ABSTAENDE if alter <= grenze)
-    if rezensionen > damals * ANSTURM + 50:
-        abstand = min(abstand, ABSTAENDE[0][1])
-    elif stichprobe < MIN_REZENSIONEN:
-        abstand = min(abstand, ABSTAND_ZU_WENIG_DATEN)
-    return tage / abstand
+    return tage > ABSTAND_TAGE or tage > 0 and (appid // 10 + heute.toordinal()) % ABSTAND_TAGE == 0
 
 
 def neu_dabei(g, erste_fassung):
@@ -390,15 +384,12 @@ def main():
     messbar = [a for a, g in spiele.items() if g[4] >= MIN_REZENSIONEN]
     fehlend = sorted((a for a in messbar if a not in zeiten), key=lambda a: -spiele[a][4])
     fehlend.sort(key=lambda a: not neu_dabei(spiele[a], erschienen[a][1]))  # neue lohnende Spiele zuerst
-    rang = {a: faellig(zeiten[a], spiele[a][4], erschienen[a][0], heute) for a in messbar if a in zeiten}
-    veraltet = sorted((a for a in rang if rang[a] >= 1), key=lambda a: -rang[a])
+    veraltet = sorted((a for a in messbar if a in zeiten and faellig(a, zeiten[a][2], heute)),
+                      key=lambda a: (zeiten[a][2], -spiele[a][4]))  # älteste zuerst, dann beliebteste
     dran = fehlend + veraltet
     ende = time.monotonic() + minuten * 60
-    for grenze, abstand in ABSTAENDE:
-        n = sum((heute - date.fromtimestamp(erschienen[a][0])).days <= grenze for a in messbar)
-        print(f"  bis {grenze} Tage alt: {n} Spiele, Abstand {abstand} Tage")
     print(sum(neu_dabei(spiele[a], erschienen[a][1]) for a in messbar), "davon neu und gut bewertet")
-    print(f"{len(messbar)} Spiele mit genug Rezensionen, {len(fehlend)} ohne Spielzeit, {len(veraltet)} veraltet", flush=True)
+    print(f"{len(messbar)} Spiele mit genug Rezensionen, {len(fehlend)} ohne Spielzeit, {len(veraltet)} heute zu erneuern", flush=True)
 
     def erneuern(a):
         try:

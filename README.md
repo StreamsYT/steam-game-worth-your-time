@@ -9,7 +9,7 @@ Zeigt für beliebte Steam-Spiele, wie viele Stunden Spielzeit man für sein Geld
 
 ## Was wie oft erneuert wird
 
-Preise, Rabatte und Bewertungen aller erhältlichen Spiele jede Nacht. Spielzeiten nach Alter des Spiels: im ersten Jahr wöchentlich, bis drei Jahre alle 45 Tage, danach jährlich. Bekommt ein Spiel plötzlich viele neue Rezensionen, kommt es früher dran.
+Preise, Rabatte und Bewertungen aller erhältlichen Spiele jede Nacht. Spielzeiten einmal pro Woche: Jede Nacht ist ein Siebtel der Spiele dran, neue Spiele ohne Spielzeit kommen zuerst.
 
 ## Spielzeit
 
