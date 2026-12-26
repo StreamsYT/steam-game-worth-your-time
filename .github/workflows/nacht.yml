@@ -5,8 +5,12 @@ name: Nächtliche Aktualisierung
 
 on:
   schedule:
-    - cron: "23 2 * * *"   # 3:23 Uhr im Winter, 4:23 Uhr im Sommer
-    - cron: "53 4 * * *"   # zweiter Start, falls GitHub den ersten auslässt oder stark verspätet
+    # GitHub startete am 25.12.2026 beide Läufe rund 7 Stunden zu spät. Deshalb mehrere Zeiten,
+    # die erste schon abends: So kommt auch bei Verspätung ein Lauf in der Nacht an. Ist schon alles
+    # erneuert, dauert ein weiterer Lauf nur etwa 3 Minuten. Zeiten in UTC, im Winter eine Stunde mehr.
+    - cron: "23 20 * * *"
+    - cron: "23 0 * * *"
+    - cron: "53 4 * * *"
   workflow_dispatch:        # von Hand starten: Actions > Run workflow
     inputs:
       test:
